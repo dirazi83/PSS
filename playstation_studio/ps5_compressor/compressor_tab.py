@@ -275,12 +275,14 @@ class Ps5CompressTab(QWidget):
         # output format: compressed (.ffpfsc) vs uncompressed (.ffpfs)
         lay.addWidget(self._field_label("Output format"))
         self.fmt = QComboBox()
-        self.fmt.addItem("Compressed PFS  ·  .ffpfsc", True)
-        self.fmt.addItem("Uncompressed PFS  ·  .ffpfs", False)
+        self.fmt.addItem("Compressed PFS  ·  .ffpfsc", "ffpfsc")
+        self.fmt.addItem("Uncompressed PFS  ·  .ffpfs", "ffpfs")
+        self.fmt.addItem("exFAT image  ·  .exfat", "exfat")
         self.fmt.setToolTip(
-            "Compressed (.ffpfsc) — smaller on disk; decompressed on the "
-            "console.\nUncompressed (.ffpfs) — larger, full read speed.\n"
-            "Both mount under ShadowMountPlus / MicroMount.")
+            "Compressed PFS (.ffpfsc) — smallest; decompressed on the console.\n"
+            "Uncompressed PFS (.ffpfs) — larger, full read speed.\n"
+            "exFAT (.exfat) — a raw exFAT image (MkPFS 0.0.9, pure-Python).\n"
+            "All three mount under ShadowMountPlus / MicroMount.")
         self.fmt.currentIndexChanged.connect(self._on_format_changed)
         lay.addWidget(self.fmt)
 
@@ -763,7 +765,8 @@ class Ps5CompressTab(QWidget):
         return PackSettings(
             output_dir=self.out_dir.text().strip(),
             version="PS5",
-            compress=bool(self.fmt.currentData()),
+            compress=self.fmt.currentData() == "ffpfsc",
+            output_format=self.fmt.currentData(),
             compression_level=self.level.value(),
             verify=self.cb_verify.isChecked(),
             encrypted=self.cb_encrypt.isChecked(),
@@ -1074,8 +1077,8 @@ class Ps5CompressTab(QWidget):
         self.log.moveCursor(QTextCursor.End)
 
     def _on_format_changed(self, _idx: int = 0) -> None:
-        # the compression level only applies to the compressed (.ffpfsc) format
-        on = bool(self.fmt.currentData())
+        # the compression level only applies to the compressed PFS (.ffpfsc)
+        on = self.fmt.currentData() == "ffpfsc"
         self.level.setEnabled(on)
         self.lbl_level.setEnabled(on)
 

@@ -22,7 +22,7 @@ datas += collect_data_files("certifi")        # CA bundle for the in-app updater
 
 # --- imports PyInstaller can't see automatically ---------------------------
 hiddenimports = collect_submodules("mkpfs") + [
-    "PySide6.QtSvg", "PySide6.QtSvgWidgets", "openpyxl", "certifi"]
+    "PySide6.QtSvg", "PySide6.QtSvgWidgets", "openpyxl", "certifi", "zlib_ng"]
 # Optional packages: collect submodules + bundled data (qss/fonts/svg) only when
 # installed, so the spec still works without them.
 for optional in ("keyring", "qfluentwidgets", "qframelesswindow", "darkdetect"):
@@ -106,7 +106,7 @@ if sys.platform == "darwin":
         bundle_identifier="com.playstationstudio.app",
         info_plist={
             "CFBundleName": "PlayStation Studio",
-            "CFBundleShortVersionString": "1.0.5",
+            "CFBundleShortVersionString": "1.0.6",
             "NSHighResolutionCapable": True,
         },
     )

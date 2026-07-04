@@ -8,11 +8,11 @@
 
 **PKG manager & remote installer · PS5 PFS compressor · payload sender · FTP client**
 
-![Version](https://img.shields.io/badge/version-1.0.5-6366f1)
+![Version](https://img.shields.io/badge/version-1.0.6-6366f1)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-blue)
 ![UI](https://img.shields.io/badge/UI-Fluent%20(PySide6)-0a84ff)
 ![License](https://img.shields.io/badge/license-GPLv3-green)
-![Engine](https://img.shields.io/badge/PS5%20engine-MkPFS%200.0.8-success)
+![Engine](https://img.shields.io/badge/PS5%20engine-MkPFS%200.0.9-success)
 
 ![PlayStation Studio](docs/screenshots/fluent-ui.png)
 
@@ -64,11 +64,12 @@ A scannable PKG library with one-click remote install.
   is bundled for PS4.
 
 ### 🗜 PS5 PFS Compressor
-Batch-compress PS5 game dumps into mountable images — powered by **MkPFS 0.0.8**.
+Batch-compress PS5 game dumps into mountable images — powered by **MkPFS 0.0.9**.
 
-- **Output format selector** — **Compressed PFS (`.ffpfsc`)** for smaller files, or
-  **Uncompressed PFS (`.ffpfs`)** for full read speed. Both mount under **ShadowMountPlus /
-  MicroMount**.
+- **Three output formats** — **Compressed PFS (`.ffpfsc`)** for the smallest files,
+  **Uncompressed PFS (`.ffpfs`)** for full read speed, or a raw **exFAT (`.exfat`)** image
+  (MkPFS 0.0.9's pure-Python exFAT — cross-platform, no extra tools). All three mount under
+  **ShadowMountPlus / MicroMount**.
 - **Selectable compression level** (0–9) for `.ffpfsc`.
 - **Extract** — unpack any `.ffpfs` / `.ffpfsc` image back to a folder (batch, with a live
   log).
@@ -156,7 +157,7 @@ pyinstaller --noconfirm playstation_studio.spec
 
 ## 🙏 Credits
 
-- **PS5 compression engine:** [MkPFS](https://github.com/PSBrew/MkPFS) **0.0.8** by **PSBrew** —
+- **PS5 compression engine:** [MkPFS](https://github.com/PSBrew/MkPFS) **0.0.9** by **PSBrew** —
   inspired by **PS5-FFPFSC-PRO** by KINGDKAK.
 - **PS4 remote install:** [Remote PKG Installer](https://github.com/flatz/ps4_remote_pkg_installer)
   by **flatz**.
@@ -176,6 +177,15 @@ GPLv3. See the dependencies' own licenses for their terms.
 ---
 
 ## Changelog
+
+### v1.0.6
+- **MkPFS engine updated to 0.0.9** — pure-Python exFAT, multicore + zlib-ng speedups, and
+  memory-safety fixes.
+- **New exFAT output format** — the PS5 compressor can now produce a raw **`.exfat`** image
+  (cross-platform, no OSFMount), alongside compressed/uncompressed PFS.
+- **Much smaller downloads** — the build excludes ~46 unused Qt modules the app never loads,
+  trimming the size the Fluent UI added.
+- Added a developer guide (`docs/DEVELOPING.md`) for adding features.
 
 ### v1.0.5
 - **New Fluent left-navigation UI** — a side menu lists PKG Manager, PS5 Compressor, Payloads

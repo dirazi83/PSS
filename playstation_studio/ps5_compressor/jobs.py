@@ -151,6 +151,7 @@ class PackSettings:
     output_dir: str = ""
     version: str = "PS5"            # PS5 only
     compress: bool = True
+    output_format: str = "ffpfsc"   # ffpfsc (compressed PFS) | ffpfs | exfat
     compression_level: int = 9      # 0-9
     verify: bool = False
     encrypted: bool = False
@@ -218,7 +219,8 @@ class Job:
         don't make the pack fail there.
         """
         out_dir = settings.output_dir or str(Path(self.source_dir).parent)
-        ext = ".ffpfsc" if settings.compress else ".ffpfs"
+        ext = {"ffpfsc": ".ffpfsc", "ffpfs": ".ffpfs",
+               "exfat": ".exfat"}.get(settings.output_format, ".ffpfsc")
         return str(Path(out_dir) / f"{safe_filename(self.name)}{ext}")
 
     def resolve_actual_output(self) -> str:
@@ -236,11 +238,28 @@ class Job:
             return str(max(candidates, key=lambda c: c.stat().st_mtime))
         return self.output_path
 
+    def _exfat_command(self, settings: PackSettings) -> list[str]:
+        """`mkpfs pack exfat` — a raw exFAT image (cross-platform, no PFS).
+
+        The runner has already applied its overwrite/skip policy, so it's safe to
+        always pass --overwrite here. ShadowMountPlus wants >= 32 KiB clusters
+        (mkpfs' 'auto' default already picks 32 KiB, but be explicit in SMP mode).
+        """
+        cmd = mkpfs_command() + ["pack", "exfat",
+               self.source_dir, self.output_path, "--overwrite"]
+        if settings.shadowmount_compatible:
+            cmd += ["--cluster-size", str(SHADOWMOUNT_MIN_BLOCK)]
+        return cmd
+
     def build_command(self, settings: PackSettings) -> list[str]:
-        """Assemble the `mkpfs pack folder ...` command line."""
+        """Assemble the mkpfs pack command line for the chosen output format."""
+        if settings.output_format == "exfat":
+            return self._exfat_command(settings)
         cmd = mkpfs_command() + ["pack", "folder",
                self.source_dir, self.output_path,
-               "--version", settings.version]
+               "--version", settings.version,
+               # keep pure-PFS output — mkpfs 0.0.9 otherwise wraps it in exFAT
+               "--raw"]
 
         cmd += ["--compress"] if settings.compress else ["--no-compress"]
         if settings.compress:
