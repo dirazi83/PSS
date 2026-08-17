@@ -7,8 +7,10 @@ after a command), leaving a small arrow to bring it back.
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QAction, QActionGroup, QKeySequence
+from PySide6.QtCore import QSize, Qt
+from PySide6.QtGui import (
+    QAction, QActionGroup, QIcon, QKeySequence, QPainter, QPixmap,
+)
 from PySide6.QtWidgets import (
     QApplication,
     QFrame,
@@ -42,12 +44,28 @@ NAV_ITEMS = [
 ]
 
 
+def _emoji_icon(emoji: str, px: int = 18) -> QIcon:
+    """Render an emoji into a fixed-size icon so it doesn't display oversized
+    (inline emoji in button text render ~1.3x the font size on macOS)."""
+    pm = QPixmap(px, px)
+    pm.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pm)
+    font = painter.font()
+    font.setPixelSize(int(px * 0.82))
+    painter.setFont(font)
+    painter.drawText(pm.rect(), Qt.AlignmentFlag.AlignCenter, emoji)
+    painter.end()
+    return QIcon(pm)
+
+
 class NavButton(QPushButton):
-    """A horizontal top-nav tab button (icon + label)."""
+    """A horizontal top-nav tab button (small icon + label)."""
 
     def __init__(self, icon_emoji: str, text: str, parent: QWidget | None = None):
-        super().__init__(f"  {icon_emoji}  {text}  ", parent)
+        super().__init__(f"  {text}", parent)
         self.setObjectName("SidebarButton")
+        self.setIcon(_emoji_icon(icon_emoji, 18))
+        self.setIconSize(QSize(18, 18))
         self.setCheckable(True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self._key = ""
