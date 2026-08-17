@@ -83,18 +83,19 @@ Batch-compress PS5 game dumps into mountable images — powered by **MkPFS 0.0.9
   **history** of past jobs, configurable **CPU cores**, **temp-folder** policy, low-memory
   mode, and disk-space pre-flight checks.
 
-### 🌐 Exploit Host
-Find, host and **self-host** PS4 web exploits on your own network.
+### 🌐 Exploit Host — one PS4 + PS5 self-host
+A single local host that serves both consoles, so the console browser loads exploits from
+*your* PC instead of a live site.
 
-- **Browse & search** a curated list of exploit repos and popular hosts (Al-Azif, Karo,
-  Leeful, Sleirsgoevy); open or download any of them.
-- **Local HTTP server** — point it at a folder (or the bundled exploit host) and serve it so
-  the console browser loads the exploit from *your* PC. Start / Stop / Open, live status.
-- **Build Self-Host Hub** — generates one self-contained dark landing page that links **every**
-  exploit host, firmware and bundled exploit in a single place, then hosts it locally.
-- **Mirror karo218.ir** — downloads the karo host into the hub (`/karo/`) for **offline
-  hosting**, so it runs from `http://<your-pc>/` without the live site. Needs internet the
-  first time; nothing copyrighted is bundled.
+- **Download & Install** — pulls one `self-host.zip` (from your GitHub release), extracts it
+  and **auto-selects the path**. Day to day the user only presses **Start / Stop**.
+- **Modern PS4/PS5 chooser** — the hosted page lets the console pick its console and lands on
+  the matching, locally-served exploit site.
+  - **PS4** → `karo218.ir`
+  - **PS5** → `slopkit` (zecoxao / jordyidk)
+- **Rebuild from sites** — advanced: mirrors the PS4 + PS5 sites live and zips a fresh
+  `self-host.zip` to upload once (needs internet; nothing copyrighted ships in the app).
+- **Local server** — Start / Stop / Open with the **LAN URL** shown for the console.
 
 ### ➤ Payload Sender
 - Send **ELF / BIN / JAR** payloads to a console over TCP (e.g. etaHEN, GoldHEN).
