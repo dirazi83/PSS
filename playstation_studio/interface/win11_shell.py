@@ -8,9 +8,7 @@ after a command), leaving a small arrow to bring it back.
 from __future__ import annotations
 
 from PySide6.QtCore import QSize, Qt
-from PySide6.QtGui import (
-    QAction, QActionGroup, QIcon, QKeySequence, QPainter, QPixmap,
-)
+from PySide6.QtGui import QAction, QActionGroup, QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
     QFrame,
@@ -30,45 +28,37 @@ from ..ps4_manager.library_tab import Ps4LibraryTab
 from ..ps4_manager.exploit_search_tab import ExploitSearchTab
 from ..ps4_manager.pkg_renamer_tab import PkgRenamerTab
 from ..ps5_compressor.compressor_tab import Ps5CompressTab
-from ..shared.win11_theme import win11_stylesheet
+from ..shared.icons import themed_icon
+from ..shared.win11_theme import Win11Palette, win11_stylesheet
 
 
-# Navigation items: (key, icon_emoji, label, status_text)
+# Navigation items: (key, icon_name, label, status_text). icon_name refers to a
+# vector icon in shared.icons (never a font glyph — see that module for why).
 NAV_ITEMS = [
-    ("ps4", "📦", "PKG Manager", "Manage PS4 packages"),
-    ("exploit", "🌐", "Exploit Host", "Host PS4 exploits locally"),
-    ("renamer", "✏️", "PKG Renamer", "Rename PS4 PKG files"),
-    ("ps5", "💾", "PS5 Compressor", "Compress PS5 images"),
-    ("payload", "🚀", "Payloads", "Send payloads to console"),
-    ("ftp", "📁", "FTP Client", "Connect via FTP"),
+    ("ps4", "package", "PKG Manager", "Manage PS4 packages"),
+    ("exploit", "globe", "Exploit Host", "Host PS4 exploits locally"),
+    ("renamer", "pencil", "PKG Renamer", "Rename PS4 PKG files"),
+    ("ps5", "server", "PS5 Compressor", "Compress PS5 images"),
+    ("payload", "rocket", "Payloads", "Send payloads to console"),
+    ("ftp", "folder", "FTP Client", "Connect via FTP"),
 ]
 
 
-def _emoji_icon(emoji: str, px: int = 18) -> QIcon:
-    """Render an emoji into a fixed-size icon so it doesn't display oversized
-    (inline emoji in button text render ~1.3x the font size on macOS)."""
-    pm = QPixmap(px, px)
-    pm.fill(Qt.GlobalColor.transparent)
-    painter = QPainter(pm)
-    font = painter.font()
-    font.setPixelSize(int(px * 0.82))
-    painter.setFont(font)
-    painter.drawText(pm.rect(), Qt.AlignmentFlag.AlignCenter, emoji)
-    painter.end()
-    return QIcon(pm)
-
-
 class NavButton(QPushButton):
-    """A horizontal top-nav tab button (small icon + label)."""
+    """A horizontal top-nav tab button (small vector icon + label)."""
 
-    def __init__(self, icon_emoji: str, text: str, parent: QWidget | None = None):
+    def __init__(self, icon_name: str, text: str, parent: QWidget | None = None):
         super().__init__(f"  {text}", parent)
-        self.setObjectName("SidebarButton")
-        self.setIcon(_emoji_icon(icon_emoji, 18))
-        self.setIconSize(QSize(18, 18))
+        self.setObjectName("TopNavTab")
+        self._icon_name = icon_name
+        self.setIcon(themed_icon(icon_name, Win11Palette.text_dim, 16))
+        self.setIconSize(QSize(16, 16))
         self.setCheckable(True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self._key = ""
+
+    def set_icon_color(self, color: str) -> None:
+        self.setIcon(themed_icon(self._icon_name, color, 16))
 
     def set_key(self, key: str) -> None:
         self._key = key
@@ -79,6 +69,7 @@ class NavButton(QPushButton):
     def set_selected(self, selected: bool) -> None:
         self.setChecked(selected)
         self.setProperty("checked", selected)
+        self.set_icon_color(Win11Palette.text if selected else Win11Palette.text_dim)
         self.style().unpolish(self)
         self.style().polish(self)
 
@@ -89,8 +80,7 @@ class TopNavBar(QFrame):
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         self.setObjectName("TopNav")
-        self.setStyleSheet(
-            "#TopNav { background: #1b1b1f; border-bottom: 1px solid #2a2a30; }")
+        self.setStyleSheet("#TopNav { background: #1b1b1f; border-bottom: 1px solid #2a2a30; }")
         self._expanded = True
         self._nav_buttons: dict[str, NavButton] = {}
 
@@ -118,17 +108,19 @@ class TopNavBar(QFrame):
 
         lay.addStretch(1)
 
-        # small arrow to hide/show the bar
-        self.toggle_btn = QPushButton("▲")
+        # small chevron to hide/show the bar (vector icon, never a font glyph)
+        self.toggle_btn = QPushButton()
         self.toggle_btn.setObjectName("SidebarToggleBtn")
         self.toggle_btn.setFixedSize(30, 28)
+        self.toggle_btn.setIcon(themed_icon("chevron_up", Win11Palette.text_dim, 16))
+        self.toggle_btn.setIconSize(QSize(16, 16))
         self.toggle_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.toggle_btn.setToolTip("Hide the menu (Ctrl+B)")
         self.toggle_btn.clicked.connect(self.toggle)
         lay.addWidget(self.toggle_btn)
 
-    def add_nav_button(self, key: str, icon_emoji: str, label: str, callback) -> NavButton:
-        btn = NavButton(icon_emoji, label)
+    def add_nav_button(self, key: str, icon_name: str, label: str, callback) -> NavButton:
+        btn = NavButton(icon_name, label)
         btn.set_key(key)
         btn.clicked.connect(lambda checked=False, k=key: callback(k))
         self.nav_layout.addWidget(btn)
@@ -138,23 +130,23 @@ class TopNavBar(QFrame):
     def set_active(self, key: str) -> None:
         for nav_key, btn in self._nav_buttons.items():
             btn.set_selected(nav_key == key)
-        for nk, ic, lb, _ in NAV_ITEMS:
+        for nk, _ic, lb, _ in NAV_ITEMS:
             if nk == key:
-                self.current_label.setText(f"{ic}  {lb}")
+                self.current_label.setText(lb)
                 break
 
     def collapse(self) -> None:
         self._expanded = False
         self.nav_container.setVisible(False)
         self.current_label.setVisible(True)
-        self.toggle_btn.setText("▼")
+        self.toggle_btn.setIcon(themed_icon("chevron_down", Win11Palette.text_dim, 16))
         self.toggle_btn.setToolTip("Show the menu (Ctrl+B)")
 
     def expand(self) -> None:
         self._expanded = True
         self.nav_container.setVisible(True)
         self.current_label.setVisible(False)
-        self.toggle_btn.setText("▲")
+        self.toggle_btn.setIcon(themed_icon("chevron_up", Win11Palette.text_dim, 16))
         self.toggle_btn.setToolTip("Hide the menu (Ctrl+B)")
 
     def toggle(self) -> None:
@@ -217,8 +209,12 @@ class Win11MainWindow(HelpActionsMixin, QMainWindow):
         self.ftp_tab = FtpClientTab()
         self._stack.addWidget(self.ftp_tab)
         self._page_index = {
-            "ps4": 0, "exploit": 1, "renamer": 2,
-            "ps5": 3, "payload": 4, "ftp": 5,
+            "ps4": 0,
+            "exploit": 1,
+            "renamer": 2,
+            "ps5": 3,
+            "payload": 4,
+            "ftp": 5,
         }
         clay.addWidget(self._stack, stretch=1)
         root.addWidget(content, stretch=1)

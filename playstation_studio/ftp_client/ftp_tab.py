@@ -17,14 +17,31 @@ import time
 from PySide6.QtCore import QMimeData, Qt, QUrl, Signal
 from PySide6.QtGui import QDrag
 from PySide6.QtWidgets import (
-    QAbstractItemView, QCheckBox, QComboBox, QFrame, QHBoxLayout, QHeaderView,
-    QInputDialog, QLabel, QLineEdit, QMenu, QMessageBox, QPlainTextEdit,
-    QProgressBar, QPushButton, QSplitter, QStyle, QTableWidget,
-    QTableWidgetItem, QVBoxLayout, QWidget,
+    QAbstractItemView,
+    QCheckBox,
+    QComboBox,
+    QFrame,
+    QHBoxLayout,
+    QHeaderView,
+    QInputDialog,
+    QLabel,
+    QLineEdit,
+    QMenu,
+    QMessageBox,
+    QPlainTextEdit,
+    QProgressBar,
+    QPushButton,
+    QSplitter,
+    QStyle,
+    QTableWidget,
+    QTableWidgetItem,
+    QVBoxLayout,
+    QWidget,
 )
 
 from ..shared.config import config
 from ..shared.formatting import human_size
+from ..shared.icons import themed_icon
 from ..shared.theme import Palette
 from .ftp_engine import Entry, FtpOptions, FtpService, TransferJob
 from .site_dialog import SiteManagerDialog
@@ -46,9 +63,14 @@ def list_local(path: str, show_hidden: bool = True) -> list[Entry]:
         try:
             is_dir = os.path.isdir(full)
             st = os.stat(full)
-            entries.append(Entry(
-                name, is_dir, 0 if is_dir else st.st_size,
-                time.strftime("%Y-%m-%d %H:%M", time.localtime(st.st_mtime))))
+            entries.append(
+                Entry(
+                    name,
+                    is_dir,
+                    0 if is_dir else st.st_size,
+                    time.strftime("%Y-%m-%d %H:%M", time.localtime(st.st_mtime)),
+                )
+            )
         except OSError:
             continue
     return sorted(entries, key=lambda e: (not e.is_dir, e.name.lower()))
@@ -62,11 +84,11 @@ class FileTable(QTableWidget):
     for drags coming from the local pane *or* straight from the OS file manager.
     """
 
-    filesDropped = Signal(list)        # list[str] of local paths dropped here
+    filesDropped = Signal(list)  # list[str] of local paths dropped here
 
     def __init__(self, parent=None) -> None:
         super().__init__(0, 3, parent)
-        self._path_provider = None     # callable(row) -> local abs path | None
+        self._path_provider = None  # callable(row) -> local abs path | None
         self._accept_drops = False
 
     def enable_drag(self, provider) -> None:
@@ -138,7 +160,7 @@ class FtpClientTab(QWidget):
         self.local_fwd: list[str] = []
         self.remote_back: list[str] = []
         self.remote_fwd: list[str] = []
-        self._local_sort: tuple[int, bool] = (0, True)    # (column, ascending)
+        self._local_sort: tuple[int, bool] = (0, True)  # (column, ascending)
         self._remote_sort: tuple[int, bool] = (0, True)
         self._dir_icon = self.style().standardIcon(QStyle.SP_DirIcon)
         self._file_icon = self.style().standardIcon(QStyle.SP_FileIcon)
@@ -185,24 +207,25 @@ class FtpClientTab(QWidget):
         self.btn_disconnect.clicked.connect(self.on_disconnect)
         self.btn_sites = QPushButton("Site Manager…")
         self.btn_sites.clicked.connect(self.on_site_manager)
-        self.btn_upload = QPushButton("Upload →")
+        self.btn_upload = QPushButton("  Upload")
+        self.btn_upload.setIcon(themed_icon("upload", Palette.text, 16))
         self.btn_upload.clicked.connect(self.on_upload)
-        self.btn_download = QPushButton("← Download")
+        self.btn_download = QPushButton("  Download")
+        self.btn_download.setIcon(themed_icon("download", Palette.text, 16))
         self.btn_download.clicked.connect(self.on_download)
-        self.btn_refresh = QPushButton("Refresh")
+        self.btn_refresh = QPushButton("  Refresh")
+        self.btn_refresh.setIcon(themed_icon("refresh", Palette.text, 16))
         self.btn_refresh.clicked.connect(self.on_refresh)
         self.cb_advanced = QCheckBox("Advanced")
-        self.cb_advanced.setToolTip("Unlock power tools: raw FTP command, "
-                                    "permissions (chmod), hidden files and "
-                                    "recursive delete.")
+        self.cb_advanced.setToolTip(
+            "Unlock power tools: raw FTP command, permissions (chmod), hidden files and recursive delete."
+        )
         self.cb_advanced.setChecked(self.advanced)
         self.cb_advanced.toggled.connect(self.on_toggle_advanced)
-        for w in (QLabel("Site:"), self.site_combo, self.btn_connect,
-                  self.btn_disconnect, self.btn_sites):
+        for w in (QLabel("Site:"), self.site_combo, self.btn_connect, self.btn_disconnect, self.btn_sites):
             bar.addWidget(w)
         bar.addStretch(1)
-        for w in (self.cb_advanced, self.btn_upload, self.btn_download,
-                  self.btn_refresh):
+        for w in (self.cb_advanced, self.btn_upload, self.btn_download, self.btn_refresh):
             bar.addWidget(w)
         return bar
 
@@ -219,10 +242,18 @@ class FtpClientTab(QWidget):
 
         nav = QHBoxLayout()
         nav.setSpacing(4)
-        back = QPushButton("◀")
-        fwd = QPushButton("▶")
-        up = QPushButton("↑")
-        refresh = QPushButton("⟳")
+        back = QPushButton()
+        back.setIcon(themed_icon("chevron_left", Palette.text_dim, 16))
+        back.setToolTip("Back")
+        fwd = QPushButton()
+        fwd.setIcon(themed_icon("chevron_right", Palette.text_dim, 16))
+        fwd.setToolTip("Forward")
+        up = QPushButton()
+        up.setIcon(themed_icon("arrow_up", Palette.text_dim, 16))
+        up.setToolTip("Parent folder")
+        refresh = QPushButton()
+        refresh.setIcon(themed_icon("refresh", Palette.text_dim, 16))
+        refresh.setToolTip("Refresh")
         for b in (back, fwd, up, refresh):
             b.setFixedWidth(34)
         path_edit = QLineEdit()
@@ -250,35 +281,32 @@ class FtpClientTab(QWidget):
         return frame, table, path_edit, back, fwd, up, refresh
 
     def _build_local_pane(self) -> QFrame:
-        (frame, self.local_table, self.local_path, back, fwd, up,
-         refresh) = self._pane("LOCAL  ·  this computer")
+        (frame, self.local_table, self.local_path, back, fwd, up, refresh) = self._pane("LOCAL  ·  this computer")
         back.clicked.connect(self._local_back)
         fwd.clicked.connect(self._local_forward)
         up.clicked.connect(self.on_local_up)
         refresh.clicked.connect(self._refresh_local)
         self.local_back_btn, self.local_fwd_btn = back, fwd
-        self.local_path.returnPressed.connect(
-            lambda: self._local_go(self.local_path.text().strip()))
+        self.local_path.returnPressed.connect(lambda: self._local_go(self.local_path.text().strip()))
         self.local_table.itemDoubleClicked.connect(self._on_local_double)
         self.local_table.customContextMenuRequested.connect(self._local_menu)
         self.local_table.horizontalHeader().sectionClicked.connect(self._sort_local)
         # local pane is a drag source: drag selected files onto the remote pane
         self.local_table.enable_drag(
-            lambda r: os.path.join(self.local_cwd, self.local_entries[r].name)
-            if 0 <= r < len(self.local_entries) else None)
+            lambda r: (
+                os.path.join(self.local_cwd, self.local_entries[r].name) if 0 <= r < len(self.local_entries) else None
+            )
+        )
         return frame
 
     def _build_remote_pane(self) -> QFrame:
-        (frame, self.remote_table, self.remote_path, back, fwd, up,
-         refresh) = self._pane("REMOTE  ·  FTP server")
+        (frame, self.remote_table, self.remote_path, back, fwd, up, refresh) = self._pane("REMOTE  ·  FTP server")
         back.clicked.connect(self._remote_back_nav)
         fwd.clicked.connect(self._remote_forward_nav)
         up.clicked.connect(self.on_remote_up)
-        refresh.clicked.connect(
-            lambda: self._connected and self.service.submit("list", path=self.remote_cwd))
+        refresh.clicked.connect(lambda: self._connected and self.service.submit("list", path=self.remote_cwd))
         self.remote_back_btn, self.remote_fwd_btn = back, fwd
-        self.remote_path.returnPressed.connect(
-            lambda: self._remote_go(self.remote_path.text().strip()))
+        self.remote_path.returnPressed.connect(lambda: self._remote_go(self.remote_path.text().strip()))
         self.remote_table.itemDoubleClicked.connect(self._on_remote_double)
         self.remote_table.customContextMenuRequested.connect(self._remote_menu)
         self.remote_table.horizontalHeader().sectionClicked.connect(self._sort_remote)
@@ -391,15 +419,19 @@ class FtpClientTab(QWidget):
     def on_connect(self) -> None:
         site = self._selected_site()
         if site is None:
-            QMessageBox.information(self, "No site",
-                                    "Add a site in the Site Manager first.")
+            QMessageBox.information(self, "No site", "Add a site in the Site Manager first.")
             return
         if not site.host:
             QMessageBox.information(self, "No host", "This site has no host set.")
             return
-        opt = FtpOptions(host=site.host, port=site.port, user=site.user,
-                         password=site.password, anonymous=site.anonymous,
-                         passive=site.passive)
+        opt = FtpOptions(
+            host=site.host,
+            port=site.port,
+            user=site.user,
+            password=site.password,
+            anonymous=site.anonymous,
+            passive=site.passive,
+        )
         self._pending_site = site
         self.status.setText(f"Connecting to {site.host}:{site.port}…")
         self._log(f"Connecting to {site.host}:{site.port} …")
@@ -555,14 +587,16 @@ class FtpClientTab(QWidget):
         self._local_sort = self._toggle_sort(self._local_sort, col)
         self.local_entries = self._apply_sort(self.local_entries, self._local_sort)
         self.local_table.horizontalHeader().setSortIndicator(
-            col, Qt.AscendingOrder if self._local_sort[1] else Qt.DescendingOrder)
+            col, Qt.AscendingOrder if self._local_sort[1] else Qt.DescendingOrder
+        )
         self._fill_table(self.local_table, self.local_entries)
 
     def _sort_remote(self, col: int) -> None:
         self._remote_sort = self._toggle_sort(self._remote_sort, col)
         self.remote_entries = self._apply_sort(self.remote_entries, self._remote_sort)
         self.remote_table.horizontalHeader().setSortIndicator(
-            col, Qt.AscendingOrder if self._remote_sort[1] else Qt.DescendingOrder)
+            col, Qt.AscendingOrder if self._remote_sort[1] else Qt.DescendingOrder
+        )
         self._fill_table(self.remote_table, self.remote_entries)
 
     def on_refresh(self) -> None:
@@ -576,12 +610,14 @@ class FtpClientTab(QWidget):
         return sorted({i.row() for i in table.selectionModel().selectedRows()})
 
     def _selected_local(self) -> list[Entry]:
-        return [self.local_entries[r] for r in self._selected_rows(self.local_table)
-                if 0 <= r < len(self.local_entries)]
+        return [
+            self.local_entries[r] for r in self._selected_rows(self.local_table) if 0 <= r < len(self.local_entries)
+        ]
 
     def _selected_remote(self) -> list[Entry]:
-        return [self.remote_entries[r] for r in self._selected_rows(self.remote_table)
-                if 0 <= r < len(self.remote_entries)]
+        return [
+            self.remote_entries[r] for r in self._selected_rows(self.remote_table) if 0 <= r < len(self.remote_entries)
+        ]
 
     # =============================================================== context menus
     def _local_menu(self, pos) -> None:
@@ -590,7 +626,7 @@ class FtpClientTab(QWidget):
             self.local_table.selectRow(row)
         sel = self._selected_local()
         menu = QMenu(self)
-        act_up = menu.addAction("Upload →")
+        act_up = menu.addAction(themed_icon("upload", Palette.text, 16), "Upload")
         act_up.setEnabled(self._connected and bool(sel))
         menu.addSeparator()
         menu.addAction("New Folder…", self.on_local_mkdir)
@@ -612,7 +648,7 @@ class FtpClientTab(QWidget):
             self.remote_table.selectRow(row)
         sel = self._selected_remote()
         menu = QMenu(self)
-        act_dl = menu.addAction("← Download")
+        act_dl = menu.addAction(themed_icon("download", Palette.text, 16), "Download")
         act_dl.setEnabled(bool(sel))
         menu.addSeparator()
         menu.addAction("New Folder…", self.on_remote_mkdir)
@@ -649,8 +685,7 @@ class FtpClientTab(QWidget):
         new, ok = QInputDialog.getText(self, "Rename", "New name:", text=old)
         if ok and new.strip() and new.strip() != old:
             try:
-                os.rename(os.path.join(self.local_cwd, old),
-                          os.path.join(self.local_cwd, new.strip()))
+                os.rename(os.path.join(self.local_cwd, old), os.path.join(self.local_cwd, new.strip()))
                 self._refresh_local()
             except OSError as exc:
                 QMessageBox.warning(self, "Rename failed", str(exc))
@@ -673,8 +708,7 @@ class FtpClientTab(QWidget):
     def on_remote_mkdir(self) -> None:
         name, ok = QInputDialog.getText(self, "New Folder", "Folder name:")
         if ok and name.strip():
-            self.service.submit("mkdir",
-                                 path=posixpath.join(self.remote_cwd, name.strip()))
+            self.service.submit("mkdir", path=posixpath.join(self.remote_cwd, name.strip()))
 
     def on_remote_rename(self) -> None:
         sel = self._selected_remote()
@@ -687,7 +721,8 @@ class FtpClientTab(QWidget):
                 "rename",
                 src=posixpath.join(self.remote_cwd, old),
                 dst=posixpath.join(self.remote_cwd, new.strip()),
-                parent=self.remote_cwd)
+                parent=self.remote_cwd,
+            )
 
     def on_remote_delete(self) -> None:
         sel = self._selected_remote()
@@ -698,26 +733,29 @@ class FtpClientTab(QWidget):
         self._log(f"Deleting {len(sel)} remote item(s)…")
         for e in sel:
             self.service.submit(
-                "delete", path=posixpath.join(self.remote_cwd, e.name),
-                is_dir=e.is_dir, recursive=self.advanced, parent=self.remote_cwd)
+                "delete",
+                path=posixpath.join(self.remote_cwd, e.name),
+                is_dir=e.is_dir,
+                recursive=self.advanced,
+                parent=self.remote_cwd,
+            )
 
     def on_remote_chmod(self) -> None:
         sel = self._selected_remote()
         if len(sel) != 1:
             return
-        mode, ok = QInputDialog.getText(self, "Permissions",
-                                        f"Octal mode for {sel[0].name}:", text="777")
+        mode, ok = QInputDialog.getText(self, "Permissions", f"Octal mode for {sel[0].name}:", text="777")
         if ok and mode.strip():
             self.service.submit(
-                "chmod", path=posixpath.join(self.remote_cwd, sel[0].name),
-                mode=mode.strip(), parent=self.remote_cwd)
+                "chmod", path=posixpath.join(self.remote_cwd, sel[0].name), mode=mode.strip(), parent=self.remote_cwd
+            )
 
     def on_copy_remote_path(self) -> None:
         sel = self._selected_remote()
         if sel:
             from PySide6.QtWidgets import QApplication
-            QApplication.clipboard().setText(
-                posixpath.join(self.remote_cwd, sel[0].name))
+
+            QApplication.clipboard().setText(posixpath.join(self.remote_cwd, sel[0].name))
             self._log(f"Copied path: {posixpath.join(self.remote_cwd, sel[0].name)}")
 
     def on_raw_command(self) -> None:
@@ -732,23 +770,26 @@ class FtpClientTab(QWidget):
 
     def _confirm_delete(self, sel: list[Entry], where: str) -> bool:
         dirs = [e for e in sel if e.is_dir]
-        names = ", ".join(e.name for e in sel[:5]) + (
-            f" …(+{len(sel) - 5})" if len(sel) > 5 else "")
+        names = ", ".join(e.name for e in sel[:5]) + (f" …(+{len(sel) - 5})" if len(sel) > 5 else "")
         warn = ""
         if dirs and where == "remote" and not self.advanced:
-            warn = ("\n\nNote: folders are only removed if empty in safe mode. "
-                    "Enable Advanced for recursive delete.")
+            warn = "\n\nNote: folders are only removed if empty in safe mode. Enable Advanced for recursive delete."
         elif dirs and self.advanced:
             warn = "\n\n⚠ Folders and ALL their contents will be deleted."
-        return QMessageBox.question(
-            self, "Confirm delete",
-            f"Delete {len(sel)} {where} item(s)?\n\n{names}{warn}",
-            QMessageBox.Yes | QMessageBox.Cancel, QMessageBox.Cancel
-        ) == QMessageBox.Yes
+        return (
+            QMessageBox.question(
+                self,
+                "Confirm delete",
+                f"Delete {len(sel)} {where} item(s)?\n\n{names}{warn}",
+                QMessageBox.Yes | QMessageBox.Cancel,
+                QMessageBox.Cancel,
+            )
+            == QMessageBox.Yes
+        )
 
     def _on_op_done(self, kind: str, ok: bool, message: str) -> None:
         if kind == "delete":
-            self._restore_status()    # clear the live "Deleting…" line
+            self._restore_status()  # clear the live "Deleting…" line
         if not ok:
             QMessageBox.warning(self, f"{kind} failed", message)
         elif kind == "raw":
@@ -761,8 +802,7 @@ class FtpClientTab(QWidget):
             return
         sel = self._selected_local()
         if not sel:
-            QMessageBox.information(self, "Select items",
-                                    "Pick file(s)/folder(s) in the LOCAL pane.")
+            QMessageBox.information(self, "Select items", "Pick file(s)/folder(s) in the LOCAL pane.")
             return
         for e in sel:
             local = os.path.join(self.local_cwd, e.name)
@@ -778,8 +818,7 @@ class FtpClientTab(QWidget):
             return
         sel = self._selected_remote()
         if not sel:
-            QMessageBox.information(self, "Select items",
-                                    "Pick file(s)/folder(s) in the REMOTE pane.")
+            QMessageBox.information(self, "Select items", "Pick file(s)/folder(s) in the REMOTE pane.")
             return
         for e in sel:
             remote = posixpath.join(self.remote_cwd, e.name)
@@ -790,8 +829,7 @@ class FtpClientTab(QWidget):
         """Files dropped onto the remote pane (from the OS or the local pane)
         are uploaded to the current remote directory."""
         if not self._connected:
-            QMessageBox.information(self, "Not connected",
-                                    "Connect to a server before uploading.")
+            QMessageBox.information(self, "Not connected", "Connect to a server before uploading.")
             return
         added = 0
         for p in paths:
@@ -808,11 +846,9 @@ class FtpClientTab(QWidget):
         if added:
             self._log(f"Queued {added} dropped item(s) → {self.remote_cwd}")
 
-    def _enqueue(self, direction: str, local: str, remote: str,
-                 size: int, name: str, is_dir: bool) -> None:
+    def _enqueue(self, direction: str, local: str, remote: str, size: int, name: str, is_dir: bool) -> None:
         self._job_seq += 1
-        job = TransferJob(self._job_seq, direction, local, remote, size,
-                          is_dir=is_dir)
+        job = TransferJob(self._job_seq, direction, local, remote, size, is_dir=is_dir)
         self.jobs[job.job_id] = job
         self.queue_jobs.append(job)
         self._render_queue()
@@ -826,13 +862,15 @@ class FtpClientTab(QWidget):
             r = self.queue.rowCount()
             self.queue.insertRow(r)
             self.job_rows[job.job_id] = r
-            folder = "📁 " if job.is_dir else ""
-            arrow = "▲ upload" if job.direction == "upload" else "▼ download"
-            self.queue.setItem(r, 0, QTableWidgetItem(folder + os.path.basename(
-                job.local_path if job.direction == "upload" else job.remote_path)))
-            self.queue.setItem(r, 1, QTableWidgetItem(arrow))
-            self.queue.setItem(r, 2, QTableWidgetItem(
-                human_size(job.size) if job.size else "—"))
+            name_item = QTableWidgetItem(
+                os.path.basename(job.local_path if job.direction == "upload" else job.remote_path)
+            )
+            name_item.setIcon(themed_icon("folder" if job.is_dir else "file", Palette.text_dim, 16))
+            self.queue.setItem(r, 0, name_item)
+            dir_item = QTableWidgetItem("Upload" if job.direction == "upload" else "Download")
+            dir_item.setIcon(themed_icon("upload" if job.direction == "upload" else "download", Palette.text_dim, 16))
+            self.queue.setItem(r, 1, dir_item)
+            self.queue.setItem(r, 2, QTableWidgetItem(human_size(job.size) if job.size else "—"))
             bar = QProgressBar()
             bar.setValue(int(job.sent / job.size * 100) if job.size else 0)
             self.queue.setCellWidget(r, 3, bar)
@@ -869,13 +907,11 @@ class FtpClientTab(QWidget):
         if r is not None:
             elapsed = max(time.time() - job.started, 1e-6)
             speed = sent / elapsed
-            self.queue.setItem(r, 2, QTableWidgetItem(
-                human_size(total) if total else "—"))
+            self.queue.setItem(r, 2, QTableWidgetItem(human_size(total) if total else "—"))
             self.queue.setItem(r, 4, QTableWidgetItem(f"{human_size(speed)}/s"))
             remaining = max(total - sent, 0)
             eta = remaining / speed if speed > 1 else 0
-            self.queue.setItem(r, 5, QTableWidgetItem(
-                self._fmt_eta(eta) if eta else "—"))
+            self.queue.setItem(r, 5, QTableWidgetItem(self._fmt_eta(eta) if eta else "—"))
             self.queue.setItem(r, 6, self._status_cell("Transferring"))
 
     @staticmethod
@@ -915,9 +951,8 @@ class FtpClientTab(QWidget):
     def on_cancel_selected(self) -> None:
         rows = self._selected_rows(self.queue)
         targets = [self.queue_jobs[r] for r in rows if 0 <= r < len(self.queue_jobs)]
-        if not targets:                          # nothing selected → cancel all active
-            targets = [j for j in self.queue_jobs
-                       if j.status in ("Queued", "Transferring")]
+        if not targets:  # nothing selected → cancel all active
+            targets = [j for j in self.queue_jobs if j.status in ("Queued", "Transferring")]
         for job in targets:
             if job.status in ("Queued", "Transferring"):
                 self.service.cancel(job.job_id)
@@ -930,14 +965,14 @@ class FtpClientTab(QWidget):
         rows = self._selected_rows(self.queue)
         targets = [self.queue_jobs[r] for r in rows if 0 <= r < len(self.queue_jobs)]
         if not targets:
-            targets = [j for j in self.queue_jobs
-                       if j.status.startswith(("✗", "■"))]
+            targets = [j for j in self.queue_jobs if j.status.startswith(("✗", "■"))]
         for old in targets:
             if not old.status.startswith(("✗", "■")):
                 continue
             self._job_seq += 1
-            new = TransferJob(self._job_seq, old.direction, old.local_path,
-                              old.remote_path, old.size, is_dir=old.is_dir)
+            new = TransferJob(
+                self._job_seq, old.direction, old.local_path, old.remote_path, old.size, is_dir=old.is_dir
+            )
             self.jobs[new.job_id] = new
             idx = self.queue_jobs.index(old)
             self.queue_jobs[idx] = new
@@ -946,8 +981,7 @@ class FtpClientTab(QWidget):
         self._render_queue()
 
     def on_clear_finished(self) -> None:
-        self.queue_jobs = [j for j in self.queue_jobs
-                           if not j.status.startswith(("✓", "✗", "■"))]
+        self.queue_jobs = [j for j in self.queue_jobs if not j.status.startswith(("✓", "✗", "■"))]
         self.jobs = {j.job_id: j for j in self.queue_jobs}
         self._render_queue()
 

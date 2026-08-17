@@ -1,8 +1,7 @@
 """Application bootstrap: create the QApplication, build the shell, show it.
 
-Prefers the Fluent left-navigation shell (PySide6-Fluent-Widgets). If that
-package isn't importable, falls back to the classic Fusion + custom-QSS tabbed
-shell so the app still runs.
+Uses a Windows 11 Task Manager-style interface with left sidebar navigation.
+Falls back to the classic shell if the new shell fails to load.
 """
 
 from __future__ import annotations
@@ -22,8 +21,8 @@ def _build_classic_shell(app: QApplication):
     app.setStyle("Fusion")
     if sys.platform == "darwin":
         # Modern macOS "Liquid Glass" theme + the real SF Pro system font.
-        from PySide6.QtGui import QColor, QFontDatabase, QPalette
-        sysfont = QFontDatabase.systemFont(QFontDatabase.GeneralFont)
+        from PySide6.QtGui import QColor, QFontDatabase, QPalette, QPaletteColorRole
+        sysfont = QFontDatabase.systemFont(QFontDatabase.SystemFont.GeneralFont)
         # Match the stylesheet, which sizes text in PIXELS. Using point size
         # here (≈17px on Retina) while the QSS paints 13px clips combo/input
         # text inside boxes laid out for the smaller metric.
@@ -34,18 +33,18 @@ def _build_classic_shell(app: QApplication):
         dark = QColor("#1c1c1e")
         text = QColor("#f5f5f7")
         pal = QPalette()
-        for role in (QPalette.Window, QPalette.Base, QPalette.Button):
+        for role in (QPaletteColorRole.Window, QPaletteColorRole.Base, QPaletteColorRole.Button):
             pal.setColor(role, dark)
-        pal.setColor(QPalette.AlternateBase, QColor("#242429"))
-        for role in (QPalette.WindowText, QPalette.Text, QPalette.ButtonText,
-                     QPalette.BrightText):
+        pal.setColor(QPaletteColorRole.AlternateBase, QColor("#242429"))
+        for role in (QPaletteColorRole.WindowText, QPaletteColorRole.Text, QPaletteColorRole.ButtonText,
+                     QPaletteColorRole.BrightText):
             pal.setColor(role, text)
-        pal.setColor(QPalette.ToolTipBase, QColor("#2c2c2e"))
-        pal.setColor(QPalette.ToolTipText, text)
-        pal.setColor(QPalette.PlaceholderText, QColor(235, 235, 245, 110))
-        pal.setColor(QPalette.Highlight, QColor("#0A84FF"))
-        pal.setColor(QPalette.HighlightedText, QColor("#ffffff"))
-        pal.setColor(QPalette.Disabled, QPalette.Text, QColor(235, 235, 245, 90))
+        pal.setColor(QPaletteColorRole.ToolTipBase, QColor("#2c2c2e"))
+        pal.setColor(QPaletteColorRole.ToolTipText, text)
+        pal.setColor(QPaletteColorRole.PlaceholderText, QColor(235, 235, 245, 110))
+        pal.setColor(QPaletteColorRole.Highlight, QColor("#0A84FF"))
+        pal.setColor(QPaletteColorRole.HighlightedText, QColor("#ffffff"))
+        pal.setColor(QPaletteColorRole.Disabled, QPaletteColorRole.Text, QColor(235, 235, 245, 90))
         app.setPalette(pal)
         app.setStyleSheet(stylesheet(MacPalette))
     else:
@@ -61,15 +60,13 @@ def main() -> int:
     app.setApplicationName("PlayStation Studio")
     app.setApplicationDisplayName("PlayStation Studio")
 
-    # Prefer the Fluent left-navigation shell; the theme must be applied before
-    # the window is constructed (Fluent builds its chrome with the active theme).
+    # Use the new Windows 11 Task Manager-style shell
     try:
-        from .interface.fluent_shell import FluentMainWindow, init_fluent_theme
-        init_fluent_theme()
-        win = FluentMainWindow()
-    except Exception as e:        # qfluentwidgets missing or failed to init
+        from .interface.win11_shell import Win11MainWindow
+        win = Win11MainWindow()
+    except Exception as e:
         logging.getLogger(__name__).info(
-            "Fluent shell unavailable (%s); using the classic shell", e)
+            "Win11 shell unavailable (%s); using the classic shell", e)
         win = _build_classic_shell(app)
 
     win.show()
