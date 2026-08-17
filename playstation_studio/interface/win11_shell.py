@@ -21,16 +21,16 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .help_actions import HelpActionsMixin
 from ..ftp_client.ftp_tab import FtpClientTab
 from ..payload_sender.sender_tab import PayloadSenderTab
-from ..ps4_manager.library_tab import Ps4LibraryTab
+from ..ps4_manager.dns_spoof_tab import DnsSpoofTab
 from ..ps4_manager.exploit_search_tab import ExploitSearchTab
+from ..ps4_manager.library_tab import Ps4LibraryTab
 from ..ps4_manager.pkg_renamer_tab import PkgRenamerTab
 from ..ps5_compressor.compressor_tab import Ps5CompressTab
 from ..shared.icons import themed_icon
 from ..shared.win11_theme import Win11Palette, win11_stylesheet
-
+from .help_actions import HelpActionsMixin
 
 # Navigation items: (key, icon_name, label, status_text). icon_name refers to a
 # vector icon in shared.icons (never a font glyph — see that module for why).
@@ -41,6 +41,7 @@ NAV_ITEMS = [
     ("ps5", "server", "PS5 Compressor", "Compress PS5 images"),
     ("payload", "rocket", "Payloads", "Send payloads to console"),
     ("ftp", "folder", "FTP Client", "Connect via FTP"),
+    ("dns", "shield", "DNS Spoofer", "Local DNS records + PS5 WebKit Autoloader"),
 ]
 
 
@@ -208,6 +209,8 @@ class Win11MainWindow(HelpActionsMixin, QMainWindow):
         self._stack.addWidget(self.payload_tab)
         self.ftp_tab = FtpClientTab()
         self._stack.addWidget(self.ftp_tab)
+        self.dns_tab = DnsSpoofTab()
+        self._stack.addWidget(self.dns_tab)
         self._page_index = {
             "ps4": 0,
             "exploit": 1,
@@ -215,6 +218,7 @@ class Win11MainWindow(HelpActionsMixin, QMainWindow):
             "ps5": 3,
             "payload": 4,
             "ftp": 5,
+            "dns": 6,
         }
         clay.addWidget(self._stack, stretch=1)
         root.addWidget(content, stretch=1)
@@ -288,4 +292,5 @@ class Win11MainWindow(HelpActionsMixin, QMainWindow):
         self.renamer_tab.shutdown()
         self.ps5_tab.shutdown()
         self.ftp_tab.shutdown()
+        self.dns_tab.shutdown()
         super().closeEvent(event)

@@ -63,6 +63,7 @@ _PATHS: dict[str, str] = {
     '-6 8l-2 1-3-3z"/><circle cx="14" cy="10" r="1.4"/>',
     "circle": '<circle cx="12" cy="12" r="6"/>',
     "info": '<circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/>',
+    "shield": '<path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/><path d="M9.5 12l1.8 1.8L15 10"/>',
 }
 
 # alias -> canonical name

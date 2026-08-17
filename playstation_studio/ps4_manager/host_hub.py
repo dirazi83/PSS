@@ -18,9 +18,15 @@ Two ways to get the bundle onto a machine:
 * :class:`BundleBuilder` mirrors the sites live and zips them, producing the
   ``self-host.zip`` to upload once.
 
-Separately, :class:`AutoloaderDownloader` fetches the standalone
-``ps5-webkit-autoloader`` host script (a ``.py`` a user runs themselves, not a
-static site) — either the pinned release or the newest ``.py`` asset.
+Separately, this module launches two elevated DNS/HTTP helpers (each in its
+own terminal — the app never captures a sudo/admin password):
+
+* :func:`launch_autoloader` runs the bundled ``ps5-webkit-autoloader`` host
+  script (a ``.py`` shipped with the app — no download/update path).
+* :func:`launch_local_dns` runs a small bundled DNS responder
+  (``local_dns_server.py``) driven by a user-editable domain → IP table, a
+  Pi-hole-style "local DNS records" spoofer for pointing any hostname at a
+  local server.
 
 Nothing copyrighted is bundled in the repo; mirrors are fetched at run time.
 """
@@ -29,8 +35,12 @@ from __future__ import annotations
 
 import json
 import re
+import shlex
 import shutil
 import ssl
+import subprocess
+import sys
+import tempfile
 import urllib.parse
 import urllib.request
 import zipfile
@@ -459,27 +469,12 @@ _JORDYIDK_GLASS_CSS = (
 
 
 # ==================================================== PS5 WebKit Autoloader
-# The autoloader is a standalone host *script* the user runs themselves (the
-# project ships no static site). A copy is bundled with the app so it works
-# offline; the check-for-latest flow never overwrites it silently.
-AUTOLOADER_REPO = "itsPLK/ps5-webkit-autoloader"
+# The autoloader is a standalone DNS + HTTPS spoofing server the user runs
+# themselves (the project ships no static site to mirror). A copy is bundled
+# with the app so it works fully offline — there is no download/update path.
 AUTOLOADER_PINNED_VERSION = "v0.3.0"
-AUTOLOADER_PINNED_URL = (
-    f"https://github.com/{AUTOLOADER_REPO}/releases/download/"
-    f"{AUTOLOADER_PINNED_VERSION}/webkit-autoloader-host_v0.3.0.py"
-)
-AUTOLOADER_RELEASES_API = f"https://api.github.com/repos/{AUTOLOADER_REPO}/releases/latest"
 AUTOLOADER_BUNDLED_NAME = "webkit-autoloader-host_v0.3.0.py"
-
-_VERSION_RE = re.compile(r"v?(\d+)\.(\d+)(?:\.(\d+))?")
-
-
-def parse_version(text: str) -> tuple[int, int, int]:
-    """Parse a ``vX.Y[.Z]`` string into a comparable tuple (0.0.0 if absent)."""
-    m = _VERSION_RE.search(text or "")
-    if not m:
-        return (0, 0, 0)
-    return (int(m.group(1)), int(m.group(2)), int(m.group(3) or 0))
+AUTOLOADER_DEFAULT_TARGET = "manuals.playstation.net"
 
 
 def bundled_autoloader() -> Path:
@@ -487,102 +482,137 @@ def bundled_autoloader() -> Path:
     return Path(__file__).parent / "autoloader" / AUTOLOADER_BUNDLED_NAME
 
 
-def validate_autoloader(data: bytes) -> str | None:
-    """Return an error string if ``data`` isn't a plausible autoloader script.
+def _open_elevated(command: str, cwd: Path, label: str) -> tuple[bool, str]:
+    """Open a new terminal that runs ``command`` with sudo/admin rights.
 
-    Guards the update path so a truncated download or an HTML error page can
-    never replace a working script.
+    Shared by :func:`launch_autoloader` and :func:`launch_local_dns` — both
+    need a privileged port (53 and/or 443). The app never captures the
+    password: the OS elevation prompt (sudo / UAC) is handled by the user in
+    that terminal, where they can also watch the output and Ctrl+C to stop.
     """
-    if len(data) < 512:
-        return f"File is too small ({len(data)} bytes) — download looks truncated."
-    head = data[:4096].lstrip()
-    if head[:1] in (b"<", b"{"):
-        return "Downloaded file is not a Python script (looks like HTML/JSON)."
     try:
-        text = data.decode("utf-8")
-    except UnicodeDecodeError:
-        return "Downloaded file is not valid UTF-8 text."
-    if "import" not in text and "def " not in text:
-        return "Downloaded file doesn't look like Python source."
-    return None
-
-
-class AutoloaderChecker(QThread):
-    """Query the autoloader's latest release and compare it to the local copy."""
-
-    done = Signal(dict)  # {ok, latest, url, installed, update, error?}
-
-    def __init__(self, installed: str, parent: object = None) -> None:
-        super().__init__(parent)
-        self.installed = installed
-
-    def run(self) -> None:
-        try:
-            req = urllib.request.Request(
-                AUTOLOADER_RELEASES_API,
-                headers={**_UA, "Accept": "application/vnd.github+json"},
+        if sys.platform == "darwin":
+            wrapper = Path(tempfile.mkdtemp(prefix="pss-elevated-")) / "run.command"
+            wrapper.write_text(
+                "#!/bin/bash\n"
+                f"cd {shlex.quote(str(cwd))}\n"
+                f'echo "Starting {label} - enter your admin password if asked."\n'
+                f"{command}\n"
+                'echo\nread -p "Press Enter to close..."\n'
             )
-            with urllib.request.urlopen(req, timeout=20, context=_SSL) as r:
-                data = json.load(r)
-        except (OSError, ValueError) as e:
-            self.done.emit({"ok": False, "error": str(e)})
-            return
+            wrapper.chmod(0o755)
+            subprocess.Popen(["open", str(wrapper)])
+            return True, "Opened Terminal — enter your admin password there to start."
 
-        tag = data.get("tag_name", "") or ""
-        asset_url = ""
-        for a in data.get("assets", []):
-            if str(a.get("name", "")).endswith(".py"):
-                asset_url = a.get("browser_download_url", "")
-                break
-        self.done.emit(
-            {
-                "ok": True,
-                "latest": tag,
-                "url": asset_url,
-                "installed": self.installed,
-                "update": parse_version(tag) > parse_version(self.installed),
-            }
-        )
+        if sys.platform == "win32":
+            wrapper = Path(tempfile.mkdtemp(prefix="pss-elevated-")) / "run.bat"
+            wrapper.write_text(
+                "@echo off\r\n"
+                f"echo Starting {label} - accept the admin prompt.\r\n"
+                f"cd /d {cwd}\r\n"
+                f"{command}\r\n"
+                "pause\r\n"
+            )
+            subprocess.run(
+                [
+                    "powershell",
+                    "-NoProfile",
+                    "-Command",
+                    f"Start-Process cmd -ArgumentList '/k \"{wrapper}\"' -Verb RunAs",
+                ],
+                check=False,
+            )
+            return True, "Requesting admin approval — accept the prompt to start."
+
+        # Linux: best-effort across common terminal emulators.
+        shell_cmd = f'cd {shlex.quote(str(cwd))} && {command}; echo; read -p "Press Enter to close..."'
+        for term in ("x-terminal-emulator", "gnome-terminal", "konsole", "xfce4-terminal", "xterm"):
+            exe = shutil.which(term)
+            if not exe:
+                continue
+            popen_args = (
+                [exe, "--", "bash", "-c", shell_cmd]
+                if term == "gnome-terminal"
+                else [exe, "-e", f"bash -c {shlex.quote(shell_cmd)}"]
+            )
+            subprocess.Popen(popen_args)
+            return True, f"Opened {term} — enter your sudo password there to start."
+        return False, f"No terminal emulator found. Run manually:\n  {command}"
+    except OSError as e:
+        return False, str(e)
 
 
-class AutoloaderDownloader(QThread):
-    """Download an autoloader ``.py``, validate it, then write it to ``dest``."""
+def launch_autoloader(
+    script_path: Path,
+    *,
+    target: str = AUTOLOADER_DEFAULT_TARGET,
+    http_port: int | None = None,
+    verbose: bool = False,
+) -> tuple[bool, str]:
+    """Open a new terminal that runs the autoloader with the elevated
+    privileges it needs (DNS on UDP 53, HTTPS on TCP 443).
+    """
+    if not script_path.exists():
+        return False, f"Script not found: {script_path}"
+    python = "python3" if sys.platform != "win32" else (shutil.which("python") or shutil.which("py") or "python")
+    args = [f"--target {shlex.quote(target)}"]
+    if http_port:
+        args.append(f"--http-port {int(http_port)}")
+    if verbose:
+        args.append("--verbose")
+    prefix = "" if sys.platform == "win32" else "sudo "
+    command = f"{prefix}{python} {shlex.quote(str(script_path))} {' '.join(args)}"
+    return _open_elevated(command, script_path.parent, "PS5 WebKit Autoloader")
 
-    progress = Signal(int)  # 0..100 (-1 = indeterminate)
-    status = Signal(str)
-    done = Signal(str)  # saved path
-    failed = Signal(str)
 
-    def __init__(self, url: str, dest: Path, parent: object = None) -> None:
-        super().__init__(parent)
-        self.url = url
-        self.dest = Path(dest)
+# ==================================================== Local DNS spoofing
+# A small bundled, dependency-free DNS responder driven by a user-editable
+# domain -> IP table (Pi-hole-style "local DNS records"). Unmatched queries
+# either get NXDOMAIN (default — nothing routes off this network while it
+# runs) or, if ``upstream`` is set, are forwarded to a real resolver so only
+# the listed domains are spoofed.
+LOCAL_DNS_SCRIPT_NAME = "local_dns_server.py"
 
-    def run(self) -> None:
-        try:
-            self.status.emit("Downloading WebKit Autoloader…")
-            req = urllib.request.Request(self.url, headers=_UA)
-            with urllib.request.urlopen(req, timeout=30, context=_SSL) as r:
-                total = int(r.headers.get("Content-Length", 0) or 0)
-                chunks: list[bytes] = []
-                got = 0
-                while True:
-                    chunk = r.read(65536)
-                    if not chunk:
-                        break
-                    chunks.append(chunk)
-                    got += len(chunk)
-                    self.progress.emit(int(got / total * 100) if total else -1)
-            data = b"".join(chunks)
 
-            # Validate before touching the existing file.
-            error = validate_autoloader(data)
-            if error:
-                self.failed.emit(error)
-                return
+def local_dns_script() -> Path:
+    """Path to the bundled local-DNS-record responder script."""
+    return Path(__file__).parent / "dns_tools" / LOCAL_DNS_SCRIPT_NAME
 
-            self.dest.parent.mkdir(parents=True, exist_ok=True)
-            self.dest.write_bytes(data)
-            self.done.emit(str(self.dest))
-        except (OSError, ValueError) as e:
-            self.failed.emit(str(e))
+
+def launch_local_dns(
+    records: list[dict],
+    work_dir: Path,
+    *,
+    port: int = 53,
+    upstream: str | None = None,
+) -> tuple[bool, str]:
+    """Write ``records`` to disk and open an elevated terminal running the
+    local DNS responder against them.
+
+    Args:
+        records: ``[{"domain": str, "ip": str, "enabled": bool}, ...]``.
+        work_dir: folder to write the records JSON into.
+        port: UDP port to bind (53 for real devices to use it as their DNS).
+        upstream: optional resolver IP to forward non-matching queries to
+            (Pi-hole-style — only the listed domains are overridden). Leave
+            unset to NXDOMAIN everything else instead.
+    """
+    script = local_dns_script()
+    if not script.exists():
+        return False, f"Script not found: {script}"
+
+    work_dir = Path(work_dir)
+    work_dir.mkdir(parents=True, exist_ok=True)
+    records_path = work_dir / "dns_records.json"
+    enabled = [r for r in records if r.get("enabled", True) and r.get("domain") and r.get("ip")]
+    if not enabled:
+        return False, "Add at least one enabled domain -> IP record first."
+    records_path.write_text(json.dumps(enabled, indent=2), encoding="utf-8")
+
+    python = "python3" if sys.platform != "win32" else (shutil.which("python") or shutil.which("py") or "python")
+    prefix = "" if sys.platform == "win32" else "sudo "
+    args = [f"--records {shlex.quote(str(records_path))}", f"--port {int(port)}"]
+    if upstream:
+        args.append(f"--upstream {shlex.quote(upstream)}")
+    command = f"{prefix}{python} {shlex.quote(str(script))} {' '.join(args)}"
+    return _open_elevated(command, script.parent, "Local DNS")
