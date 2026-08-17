@@ -89,13 +89,24 @@ A single local host that serves both consoles, so the console browser loads expl
 
 - **Download & Install** — pulls one `self-host.zip` (from your GitHub release), extracts it
   and **auto-selects the path**. Day to day the user only presses **Start / Stop**.
-- **Modern PS4/PS5 chooser** — the hosted page lets the console pick its console and lands on
-  the matching, locally-served exploit site.
+- **Straight to the host, no menu** — the console picks PS4 or PS5 on the landing page and
+  lands directly on its exploit site:
   - **PS4** → `karo218.ir`
-  - **PS5** → `slopkit` (zecoxao / jordyidk)
-- **Rebuild from sites** — advanced: mirrors the PS4 + PS5 sites live and zips a fresh
+  - **PS5** → `slopkit` (jordyidk)
+- **Glassmorphism reskin** — both mirrored pages get a frosted-glass, blurred-gradient look
+  applied as a pure CSS overlay. The original markup/scripts/links (and each project's own
+  credits) are untouched, so nothing about the exploit itself can break; styling degrades
+  gracefully on the older WebKit in the PS4/PS5 browsers.
+- **Rebuild from sites** — advanced: mirrors the PS4 + PS5 sources live and zips a fresh
   `self-host.zip` to upload once (needs internet; nothing copyrighted ships in the app).
 - **Local server** — Start / Stop / Open with the **LAN URL** shown for the console.
+
+**PS5 WebKit Autoloader** — the [ps5-webkit-autoloader](https://github.com/itsPLK/ps5-webkit-autoloader)
+host script ships **bundled inside the app** (works fully offline):
+- **Save Autoloader…** copies it anywhere to run with Python.
+- **Check for Latest** compares the bundled version against the newest GitHub release, shows
+  both versions, and — only after you confirm — downloads and **validates** the new script
+  before it ever replaces your copy. The bundled fallback is never touched.
 
 ### ➤ Payload Sender
 - Send **ELF / BIN / JAR** payloads to a console over TCP (e.g. etaHEN, GoldHEN).
