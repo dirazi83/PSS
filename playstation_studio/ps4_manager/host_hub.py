@@ -40,7 +40,8 @@ _UA = {"User-Agent": "PlayStation-Studio-Hub"}
 def _ssl_context() -> ssl.SSLContext:
     """A verifying SSL context backed by certifi's CA bundle. python.org and
     PyInstaller builds often lack a usable system CA store, which otherwise
-    fails HTTPS with CERTIFICATE_VERIFY_FAILED (as GitHub codeload does)."""
+    fails HTTPS with CERTIFICATE_VERIFY_FAILED (as GitHub codeload does).
+    """
     try:
         import certifi
 
