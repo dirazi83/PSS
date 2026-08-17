@@ -322,34 +322,57 @@ _SELECTOR_HTML = """<!DOCTYPE html>
   :root { color-scheme: dark; }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
-  body { background: radial-gradient(1200px 600px at 50% -10%, #23324a, #12131a 60%);
-         color: #f2f4f8; font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
-         display: flex; flex-direction: column; align-items: center;
-         justify-content: center; padding: 24px; }
-  h1 { font-size: clamp(24px, 6vw, 40px); font-weight: 800; letter-spacing: -.02em;
-       margin: 0 0 6px; }
-  p.lead { color: #9fb0c8; margin: 0 0 34px; font-size: 15px; }
-  .choices { display: flex; gap: 22px; flex-wrap: wrap; justify-content: center;
-             width: 100%; max-width: 720px; }
-  a.tile { flex: 1 1 260px; min-height: 200px; border-radius: 18px; text-decoration: none;
-           color: #fff; display: flex; flex-direction: column; align-items: center;
-           justify-content: center; gap: 10px; border: 1px solid rgba(255,255,255,.10);
-           background: rgba(255,255,255,.04); transition: transform .12s, border-color .12s,
-           background .12s; }
-  a.tile:hover { transform: translateY(-4px); border-color: #4f9dff;
-                 background: rgba(79,157,255,.10); }
-  a.tile .badge { font-size: 44px; font-weight: 800; letter-spacing: .04em; }
-  a.tile .name { font-size: 17px; color: #c9d6ea; }
-  a.ps4 .badge { color: #4f9dff; }
-  a.ps5 .badge { color: #7ee0a2; }
+  body {
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif; color: #eef2f8;
+    background:
+      radial-gradient(60vw 60vw at 10% 6%, rgba(79,157,255,.45), transparent 60%),
+      radial-gradient(55vw 55vw at 90% 94%, rgba(126,224,162,.40), transparent 60%),
+      radial-gradient(50vw 50vw at 88% 8%, rgba(190,120,255,.33), transparent 60%),
+      linear-gradient(135deg, #0b1020, #131a2e 55%, #0a0f1c);
+    background-attachment: fixed;
+    display: flex; align-items: center; justify-content: center;
+    padding: 24px; min-height: 100vh;
+  }
+  .glass {
+    background: rgba(255,255,255,.07);
+    backdrop-filter: blur(22px) saturate(140%);
+    -webkit-backdrop-filter: blur(22px) saturate(140%);
+    border: 1px solid rgba(255,255,255,.16);
+    box-shadow: 0 10px 40px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.18);
+  }
+  .wrap { border-radius: 28px; padding: 42px 34px; text-align: center;
+          max-width: 760px; width: 100%; }
+  h1 { font-size: clamp(26px, 6vw, 42px); font-weight: 800; letter-spacing: -.02em;
+       margin: 0 0 6px; text-shadow: 0 2px 20px rgba(0,0,0,.35); }
+  p.lead { color: rgba(226,234,246,.72); margin: 0 0 30px; font-size: 15px; }
+  .choices { display: flex; gap: 20px; flex-wrap: wrap; justify-content: center; }
+  a.tile {
+    flex: 1 1 240px; min-height: 190px; border-radius: 22px; text-decoration: none;
+    color: #fff; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 10px; background: rgba(255,255,255,.06);
+    backdrop-filter: blur(14px) saturate(140%);
+    -webkit-backdrop-filter: blur(14px) saturate(140%);
+    border: 1px solid rgba(255,255,255,.16);
+    box-shadow: 0 8px 30px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.2);
+    transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+  }
+  a.tile:hover { transform: translateY(-6px); border-color: rgba(255,255,255,.4); }
+  a.tile.ps4:hover { box-shadow: 0 16px 44px rgba(79,157,255,.42); }
+  a.tile.ps5:hover { box-shadow: 0 16px 44px rgba(126,224,162,.42); }
+  a.tile .badge { font-size: 46px; font-weight: 800; letter-spacing: .04em; }
+  a.tile .name { font-size: 16px; color: rgba(226,234,246,.8); }
+  a.ps4 .badge { color: #7fbaff; text-shadow: 0 0 24px rgba(79,157,255,.6); }
+  a.ps5 .badge { color: #92eeb4; text-shadow: 0 0 24px rgba(126,224,162,.6); }
 </style></head><body>
-  <h1>Choose your console</h1>
-  <p class="lead">Served locally from your PC — pick a console to continue.</p>
-  <div class="choices">
-    <a class="tile ps4" href="ps4/"><span class="badge">PS4</span>
-       <span class="name">Web exploit host</span></a>
-    <a class="tile ps5" href="ps5/"><span class="badge">PS5</span>
-       <span class="name">Web exploit host</span></a>
+  <div class="glass wrap">
+    <h1>Choose your console</h1>
+    <p class="lead">Served locally from your PC — pick a console to continue.</p>
+    <div class="choices">
+      <a class="tile ps4" href="ps4/"><span class="badge">PS4</span>
+         <span class="name">Web exploit host</span></a>
+      <a class="tile ps5" href="ps5/"><span class="badge">PS5</span>
+         <span class="name">Web exploit host</span></a>
+    </div>
   </div>
 </body></html>
 """
@@ -360,24 +383,44 @@ _REPO_LANDING = """<!DOCTYPE html>
 <title>{name}</title>
 <style>
   :root {{ color-scheme: dark; }}
-  body {{ margin: 0; min-height: 100vh; background: #12131a; color: #f2f4f8;
-         font-family: "Segoe UI", system-ui, sans-serif; display: flex;
-         flex-direction: column; align-items: center; justify-content: center;
-         gap: 16px; padding: 32px; text-align: center; }}
-  h1 {{ margin: 0; font-size: 26px; }}
-  p {{ color: #9fb0c8; max-width: 520px; margin: 0; }}
-  a.btn {{ display: inline-block; padding: 12px 22px; border-radius: 12px;
-          background: #4f9dff; color: #06122a; font-weight: 700;
-          text-decoration: none; }}
-  a.ghost {{ color: #9fb0c8; text-decoration: none; font-size: 13px; }}
+  body {{
+    margin: 0; min-height: 100vh; color: #eef2f8;
+    font-family: "Segoe UI", system-ui, sans-serif; display: flex;
+    align-items: center; justify-content: center; padding: 32px;
+    background:
+      radial-gradient(60vw 60vw at 12% 8%, rgba(190,120,255,.38), transparent 60%),
+      radial-gradient(55vw 55vw at 88% 92%, rgba(79,157,255,.38), transparent 60%),
+      linear-gradient(135deg, #0b1020, #131a2e 55%, #0a0f1c);
+    background-attachment: fixed;
+  }}
+  .card {{
+    max-width: 540px; text-align: center; border-radius: 26px; padding: 40px 34px;
+    display: flex; flex-direction: column; align-items: center; gap: 16px;
+    background: rgba(255,255,255,.07);
+    backdrop-filter: blur(22px) saturate(140%);
+    -webkit-backdrop-filter: blur(22px) saturate(140%);
+    border: 1px solid rgba(255,255,255,.16);
+    box-shadow: 0 10px 40px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.18);
+  }}
+  h1 {{ margin: 0; font-size: 26px; text-shadow: 0 2px 20px rgba(0,0,0,.35); }}
+  p {{ color: rgba(226,234,246,.75); margin: 0; }}
+  a.btn {{
+    display: inline-block; padding: 13px 26px; border-radius: 14px; color: #06122a;
+    background: linear-gradient(135deg, #7fbaff, #4f9dff); font-weight: 700;
+    text-decoration: none; box-shadow: 0 10px 30px rgba(79,157,255,.4);
+    transition: transform .16s ease; }}
+  a.btn:hover {{ transform: translateY(-2px); }}
+  a.ghost {{ color: rgba(226,234,246,.72); text-decoration: none; font-size: 13px; }}
 </style></head><body>
-  <h1>{name}</h1>
-  <p>This tool is hosted by its own host program (from its GitHub releases),
-     not as a static page. Grab the latest release, then run it to host the
-     autoloader.</p>
-  <a class="btn" href="{releases_url}">Latest release</a>
-  <a class="ghost" href="{repo_url}">View on GitHub</a>
-  <p><a class="ghost" href="../">&larr; Back</a></p>
+  <div class="card">
+    <h1>{name}</h1>
+    <p>This tool is hosted by its own host program (from its GitHub releases),
+       not as a static page. Grab the latest release, then run it to host the
+       autoloader.</p>
+    <a class="btn" href="{releases_url}">Latest release</a>
+    <a class="ghost" href="{repo_url}">View on GitHub</a>
+    <p><a class="ghost" href="../">&larr; Back</a></p>
+  </div>
 </body></html>
 """
 
@@ -388,23 +431,46 @@ _CONSOLE_HTML = """<!DOCTYPE html>
 <style>
   :root {{ color-scheme: dark; }}
   * {{ box-sizing: border-box; }}
-  body {{ margin: 0; min-height: 100vh; background: #12131a; color: #f2f4f8;
-         font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
-         padding: 40px 24px; }}
-  h1 {{ font-size: 30px; font-weight: 800; margin: 0 0 4px; text-align: center; }}
-  p.lead {{ color: #9fb0c8; text-align: center; margin: 0 0 30px; }}
-  a.back {{ color: #9fb0c8; text-decoration: none; font-size: 13px; }}
-  .list {{ max-width: 620px; margin: 0 auto; display: flex; flex-direction: column;
-           gap: 12px; }}
-  a.src {{ display: block; padding: 18px 20px; border-radius: 14px; color: #fff;
-           text-decoration: none; font-size: 16px; font-weight: 600;
-           border: 1px solid rgba(255,255,255,.10); background: rgba(255,255,255,.04);
-           transition: border-color .12s, background .12s; }}
-  a.src:hover {{ border-color: #7ee0a2; background: rgba(126,224,162,.10); }}
+  body {{
+    margin: 0; min-height: 100vh; color: #eef2f8;
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif; padding: 40px 24px;
+    background:
+      radial-gradient(60vw 60vw at 8% 4%, rgba(79,157,255,.40), transparent 60%),
+      radial-gradient(55vw 55vw at 92% 96%, rgba(126,224,162,.38), transparent 60%),
+      linear-gradient(135deg, #0b1020, #131a2e 55%, #0a0f1c);
+    background-attachment: fixed;
+  }}
+  .panel {{
+    max-width: 640px; margin: 0 auto; border-radius: 26px; padding: 30px 28px;
+    background: rgba(255,255,255,.07);
+    backdrop-filter: blur(22px) saturate(140%);
+    -webkit-backdrop-filter: blur(22px) saturate(140%);
+    border: 1px solid rgba(255,255,255,.16);
+    box-shadow: 0 10px 40px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.18);
+  }}
+  h1 {{ font-size: 30px; font-weight: 800; margin: 2px 0 4px; text-align: center;
+        text-shadow: 0 2px 20px rgba(0,0,0,.35); }}
+  p.lead {{ color: rgba(226,234,246,.72); text-align: center; margin: 0 0 26px; }}
+  a.back {{ color: rgba(226,234,246,.72); text-decoration: none; font-size: 13px; }}
+  .list {{ display: flex; flex-direction: column; gap: 12px; }}
+  a.src {{
+    display: block; padding: 18px 20px; border-radius: 16px; color: #fff;
+    text-decoration: none; font-size: 16px; font-weight: 600;
+    background: rgba(255,255,255,.06);
+    backdrop-filter: blur(10px) saturate(140%);
+    -webkit-backdrop-filter: blur(10px) saturate(140%);
+    border: 1px solid rgba(255,255,255,.16);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.18);
+    transition: transform .16s ease, border-color .16s ease, box-shadow .16s ease;
+  }}
+  a.src:hover {{ transform: translateY(-2px); border-color: rgba(255,255,255,.4);
+                 box-shadow: 0 12px 34px rgba(126,224,162,.3); }}
 </style></head><body>
-  <p><a class="back" href="../">&larr; Back</a></p>
-  <h1>{console}</h1>
-  <p class="lead">Pick a host — served locally from your PC.</p>
-  <div class="list">{cards}</div>
+  <div class="panel">
+    <p><a class="back" href="../">&larr; Back</a></p>
+    <h1>{console}</h1>
+    <p class="lead">Pick a host — served locally from your PC.</p>
+    <div class="list">{cards}</div>
+  </div>
 </body></html>
 """
