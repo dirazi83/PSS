@@ -1,14 +1,17 @@
 """DNS Spoofer tab — Pi-hole-style local DNS records + the PS5 WebKit Autoloader.
 
 Both features need a privileged port (UDP 53 and/or TCP 443), so neither runs
-inside this (unprivileged) app process. Each opens its own terminal running a
-small bundled script with sudo/admin — the app never sees that password, and
-the user can watch the output and Ctrl+C to stop.
+inside this (unprivileged) app process. Each starts in the background via the
+OS's own admin prompt (macOS password/Touch ID, Windows UAC, Linux polkit) —
+no terminal window, and the app never sees that password. Start/Stop and
+status live right here; output goes to a log file (Open Log) since there is
+no terminal to watch it in.
 """
 
 from __future__ import annotations
 
 import socket
+from pathlib import Path
 
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QDesktopServices
@@ -36,12 +39,43 @@ from ..shared.win11_theme import Win11Palette
 from .host_hub import (
     AUTOLOADER_DEFAULT_TARGET,
     AUTOLOADER_PINNED_VERSION,
+    ElevatedProcess,
     bundled_autoloader,
     launch_autoloader,
     launch_local_dns,
 )
 
 CFG = "dns_spoof"
+
+# Blackhole IP for the block-list preset — nothing answers there, so matching
+# devices get "unreachable" instead of a working connection.
+BLOCK_IP = "0.0.0.0"
+
+# PlayStation telemetry/update hosts (Pi-hole "local DNS records" preset).
+# Blocking these keeps a console from phoning home without touching the
+# domain used to serve the exploit itself.
+PLAYSTATION_TELEMETRY_DOMAINS = [
+    "playstation.com",
+    "playstation.net",
+    "post.net.playstation.net",
+    "get.net.playstation.net",
+    "fus01.ps4.update.playstation.net",
+    "feu01.ps4.update.playstation.net",
+    "deu01.ps4.update.playstation.net",
+    "ps4updptl.eu.np.community.playstation.net",
+    "tmdb.np.dl.playstation.net",
+    "themis.dl.playstation.net",
+    "sf.api.np.km.playstation.net",
+    "asm.np.community.playstation.net",
+    "t-prof.np.community.playstation.net",
+    "ps4.updptl.sp-int.community.playstation.net",
+    "ps4updptl.jp.sp-int.community.playstation.net",
+    "ps4-eb.ww.np.dl.playstation.net",
+    "smetrics.aem.playstation.com",
+    "aem.playstation.com.ssl.d1.sc.omtrdc.net",
+    "telemetry-console.api.playstation.com",
+    "ps5.np.playstation.net",
+]
 
 
 class DnsSpoofTab(QWidget):
@@ -50,6 +84,10 @@ class DnsSpoofTab(QWidget):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setObjectName("DnsSpoofTab")
+        self._dns_proc: ElevatedProcess | None = None
+        self._al_proc: ElevatedProcess | None = None
+        self._dns_log = HOST_DIR / "dns" / "dns.log"
+        self._al_log = bundled_autoloader().parent / "autoloader.log"
         self._build_ui()
         self._load_records()
 
@@ -77,11 +115,13 @@ class DnsSpoofTab(QWidget):
 
         self.table = QTableWidget(0, 3)
         self.table.setHorizontalHeaderLabels(["On", "Domain", "IP"])
-        self.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        self.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        self.table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Interactive)
+        self.table.setColumnWidth(2, 150)
         self.table.verticalHeader().setVisible(False)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.table.setMaximumHeight(150)
+        self.table.setMaximumHeight(160)
         self.table.itemChanged.connect(lambda _item: self._save_records())
         card.addWidget(self.table)
 
@@ -95,6 +135,13 @@ class DnsSpoofTab(QWidget):
         remove_row_btn.setIcon(themed_icon("trash", Win11Palette.text, 16))
         remove_row_btn.clicked.connect(self._on_remove_selected)
         row_btns.addWidget(remove_row_btn)
+        block_btn = QPushButton("  Add PlayStation Telemetry Block List")
+        block_btn.setIcon(themed_icon("shield", Win11Palette.text, 16))
+        block_btn.setToolTip(
+            f"Adds {len(PLAYSTATION_TELEMETRY_DOMAINS)} known telemetry/update hosts, mapped to {BLOCK_IP} (blocked)."
+        )
+        block_btn.clicked.connect(self._on_add_blocklist)
+        row_btns.addWidget(block_btn)
         row_btns.addStretch(1)
         card.addLayout(row_btns)
 
@@ -112,11 +159,23 @@ class DnsSpoofTab(QWidget):
         opts_row.addWidget(self.dns_port_input)
         card.addLayout(opts_row)
 
-        self.start_dns_btn = QPushButton("  Start Local DNS (opens terminal)")
+        dns_ctrl_row = QHBoxLayout()
+        dns_ctrl_row.setSpacing(8)
+        self.start_dns_btn = QPushButton("  Start Local DNS")
         self.start_dns_btn.setObjectName("Primary")
         self.start_dns_btn.setIcon(themed_icon("shield", "#ffffff", 16))
-        self.start_dns_btn.clicked.connect(self._start_local_dns)
-        card.addWidget(self.start_dns_btn)
+        self.start_dns_btn.clicked.connect(self._toggle_local_dns)
+        dns_ctrl_row.addWidget(self.start_dns_btn)
+        dns_log_btn = QPushButton("  Open Log")
+        dns_log_btn.setIcon(themed_icon("file", Win11Palette.text, 16))
+        dns_log_btn.clicked.connect(lambda: self._open_log(self._dns_log))
+        dns_ctrl_row.addWidget(dns_log_btn)
+        dns_ctrl_row.addStretch(1)
+        card.addLayout(dns_ctrl_row)
+
+        self.dns_status = QLabel("●  Stopped")
+        self.dns_status.setStyleSheet(f"color: {Win11Palette.text_faint}; font-size: 13px;")
+        card.addWidget(self.dns_status)
 
         # --- PS5 WebKit Autoloader ---
         al_title = QLabel("PS5 WebKit Autoloader")
@@ -141,10 +200,14 @@ class DnsSpoofTab(QWidget):
 
         al_row = QHBoxLayout()
         al_row.setSpacing(8)
-        self.run_al_btn = QPushButton("  Run Autoloader (opens terminal)")
+        self.run_al_btn = QPushButton("  Run Autoloader")
         self.run_al_btn.setIcon(themed_icon("play", Win11Palette.text, 16))
-        self.run_al_btn.clicked.connect(self._run_autoloader)
+        self.run_al_btn.clicked.connect(self._toggle_autoloader)
         al_row.addWidget(self.run_al_btn)
+        al_log_btn = QPushButton("  Open Log")
+        al_log_btn.setIcon(themed_icon("file", Win11Palette.text, 16))
+        al_log_btn.clicked.connect(lambda: self._open_log(self._al_log))
+        al_row.addWidget(al_log_btn)
         self.al_folder_btn = QPushButton("  Open Folder")
         self.al_folder_btn.setIcon(themed_icon("folder", Win11Palette.text, 16))
         self.al_folder_btn.clicked.connect(self._open_autoloader_folder)
@@ -180,6 +243,12 @@ class DnsSpoofTab(QWidget):
         except OSError:
             return "127.0.0.1"
 
+    def _open_log(self, path: Path) -> None:
+        if not path.exists():
+            QMessageBox.information(self, "Log", "No log yet — start it first.")
+            return
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
+
     def _refresh_autoloader_status(self) -> None:
         src = bundled_autoloader()
         if src.exists():
@@ -214,6 +283,18 @@ class DnsSpoofTab(QWidget):
         self._add_row("", self._lan_ip(), True)
         self._save_records()
 
+    def _on_add_blocklist(self) -> None:
+        existing = {r.get("domain", "").lower() for r in self._collect_records()}
+        self.table.blockSignals(True)
+        added = 0
+        for domain in PLAYSTATION_TELEMETRY_DOMAINS:
+            if domain.lower() not in existing:
+                self._add_row(domain, BLOCK_IP, True)
+                added += 1
+        self.table.blockSignals(False)
+        self._save_records()
+        self._log(f"Added {added} block-list domain(s) -> {BLOCK_IP}.")
+
     def _on_remove_selected(self) -> None:
         rows = sorted({i.row() for i in self.table.selectedIndexes()}, reverse=True)
         for r in rows:
@@ -236,7 +317,13 @@ class DnsSpoofTab(QWidget):
     def _save_records(self) -> None:
         config.set(CFG, "records", self._collect_records())
 
-    # ============================================================ actions
+    # ============================================================ local DNS
+    def _toggle_local_dns(self) -> None:
+        if self._dns_proc is not None:
+            self._stop_local_dns()
+        else:
+            self._start_local_dns()
+
     def _start_local_dns(self) -> None:
         records = self._collect_records()
         if not records:
@@ -249,25 +336,69 @@ class DnsSpoofTab(QWidget):
             QMessageBox.warning(self, "Port", "Invalid port number.")
             return
         upstream = self.upstream_input.text().strip() or None
-        ok, msg = launch_local_dns(records, HOST_DIR / "dns", port=port, upstream=upstream)
+        ok, msg, proc = launch_local_dns(records, HOST_DIR / "dns", port=port, upstream=upstream)
         self._log(msg)
         if not ok:
             QMessageBox.warning(self, "Local DNS", msg)
+            return
+        self._dns_proc = proc
+        self.start_dns_btn.setText("  Stop Local DNS")
+        self.start_dns_btn.setIcon(themed_icon("stop", "#ffffff", 16))
+        self.dns_status.setText("●  Running")
+        self.dns_status.setStyleSheet(f"color: {Win11Palette.success}; font-size: 13px;")
+        self.run_al_btn.setEnabled(False)
+
+    def _stop_local_dns(self) -> None:
+        if self._dns_proc:
+            self._dns_proc.stop()
+            self._dns_proc = None
+        self.start_dns_btn.setText("  Start Local DNS")
+        self.start_dns_btn.setIcon(themed_icon("shield", "#ffffff", 16))
+        self.dns_status.setText("●  Stopped")
+        self.dns_status.setStyleSheet(f"color: {Win11Palette.text_faint}; font-size: 13px;")
+        self.run_al_btn.setEnabled(self._al_proc is None)
+        self._log("Local DNS stopped.")
+
+    # ============================================================ autoloader
+    def _toggle_autoloader(self) -> None:
+        if self._al_proc is not None:
+            self._stop_autoloader()
+        else:
+            self._run_autoloader()
 
     def _run_autoloader(self) -> None:
         target = self.target_input.text().strip() or AUTOLOADER_DEFAULT_TARGET
         http_text = self.http_port_input.text().strip()
         http_port = int(http_text) if http_text.isdigit() else None
-        ok, msg = launch_autoloader(bundled_autoloader(), target=target, http_port=http_port)
+        ok, msg, proc = launch_autoloader(bundled_autoloader(), target=target, http_port=http_port)
         self._log(msg)
         if not ok:
             QMessageBox.warning(self, "Autoloader", msg)
+            return
+        self._al_proc = proc
+        self.run_al_btn.setText("  Stop Autoloader")
+        self.run_al_btn.setIcon(themed_icon("stop", Win11Palette.text, 16))
+        self.start_dns_btn.setEnabled(False)
+
+    def _stop_autoloader(self) -> None:
+        if self._al_proc:
+            self._al_proc.stop()
+            self._al_proc = None
+        self.run_al_btn.setText("  Run Autoloader")
+        self.run_al_btn.setIcon(themed_icon("play", Win11Palette.text, 16))
+        self.start_dns_btn.setEnabled(self._dns_proc is None)
+        self._log("Autoloader stopped.")
 
     def _open_autoloader_folder(self) -> None:
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(bundled_autoloader().parent)))
 
     def shutdown(self) -> None:
-        """Nothing to stop here — both helpers run detached in their own
-        terminal, outside this process, exactly so an app crash/close can't
-        kill a live DNS/HTTPS spoof mid-install.
+        """Stop anything still running so closing the app can't leave a
+        privileged DNS/HTTPS spoofer running invisibly in the background.
         """
+        if self._dns_proc:
+            self._dns_proc.stop()
+            self._dns_proc = None
+        if self._al_proc:
+            self._al_proc.stop()
+            self._al_proc = None

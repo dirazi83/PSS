@@ -18,8 +18,11 @@ Two ways to get the bundle onto a machine:
 * :class:`BundleBuilder` mirrors the sites live and zips them, producing the
   ``self-host.zip`` to upload once.
 
-Separately, this module launches two elevated DNS/HTTP helpers (each in its
-own terminal — the app never captures a sudo/admin password):
+Separately, this module launches two elevated DNS/HTTP helpers in the
+background via :func:`run_elevated_background` — no terminal window. The
+OS's own admin prompt (macOS password/Touch ID, Windows UAC, Linux polkit)
+handles the elevation; the app never sees that password. Each returns an
+:class:`ElevatedProcess` handle so the UI can offer a real Start/Stop:
 
 * :func:`launch_autoloader` runs the bundled ``ps5-webkit-autoloader`` host
   script (a ``.py`` shipped with the app — no download/update path).
@@ -482,64 +485,97 @@ def bundled_autoloader() -> Path:
     return Path(__file__).parent / "autoloader" / AUTOLOADER_BUNDLED_NAME
 
 
-def _open_elevated(command: str, cwd: Path, label: str) -> tuple[bool, str]:
-    """Open a new terminal that runs ``command`` with sudo/admin rights.
+class ElevatedProcess:
+    """Handle to a privileged background process started without a visible
+    terminal — the OS's own admin/Touch ID (macOS), UAC (Windows) or polkit
+    (Linux) prompt handled the elevation. ``.stop()`` ends it.
+    """
 
-    Shared by :func:`launch_autoloader` and :func:`launch_local_dns` — both
-    need a privileged port (53 and/or 443). The app never captures the
-    password: the OS elevation prompt (sudo / UAC) is handled by the user in
-    that terminal, where they can also watch the output and Ctrl+C to stop.
+    def __init__(self, kind: str, pid: int | None = None, proc: subprocess.Popen | None = None) -> None:
+        self.kind = kind
+        self.pid = pid
+        self.proc = proc
+
+    def stop(self) -> None:
+        try:
+            if self.kind == "darwin" and self.pid:
+                # A second "with administrator privileges" call — macOS
+                # normally reuses the still-warm admin session, no re-prompt.
+                subprocess.run(
+                    ["osascript", "-e", f'do shell script "kill {self.pid}" with administrator privileges'],
+                    check=False,
+                    timeout=30,
+                )
+            elif self.kind == "win32" and self.pid:
+                subprocess.run(["taskkill", "/PID", str(self.pid), "/T", "/F"], check=False)
+            elif self.proc is not None:
+                self.proc.terminate()
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+
+
+def run_elevated_background(
+    command: str, cwd: Path, label: str, log_path: Path
+) -> tuple[bool, str, ElevatedProcess | None]:
+    """Start ``command`` in the background with admin/root rights — no
+    terminal window. The OS's native password/Touch ID/UAC prompt handles
+    the elevation; the app never sees that password. Output goes to
+    ``log_path`` since there is no terminal to watch it in.
     """
     try:
         if sys.platform == "darwin":
-            wrapper = Path(tempfile.mkdtemp(prefix="pss-elevated-")) / "run.command"
-            wrapper.write_text(
-                "#!/bin/bash\n"
-                f"cd {shlex.quote(str(cwd))}\n"
-                f'echo "Starting {label} - enter your admin password if asked."\n'
-                f"{command}\n"
-                'echo\nread -p "Press Enter to close..."\n'
+            inner = (
+                f"cd {shlex.quote(str(cwd))} && ( {command} ) "
+                f"> {shlex.quote(str(log_path))} 2>&1 < /dev/null & echo $!"
             )
-            wrapper.chmod(0o755)
-            subprocess.Popen(["open", str(wrapper)])
-            return True, "Opened Terminal — enter your admin password there to start."
+            escaped = inner.replace("\\", "\\\\").replace('"', '\\"')
+            result = subprocess.run(
+                ["osascript", "-e", f'do shell script "{escaped}" with administrator privileges'],
+                capture_output=True,
+                text=True,
+                timeout=120,
+            )
+            if result.returncode != 0:
+                err = result.stderr.strip()
+                if "-128" in err or "User canceled" in err:
+                    return False, "Cancelled.", None
+                return False, err or f"Failed to start {label}.", None
+            try:
+                pid = int(result.stdout.strip())
+            except ValueError:
+                return False, "Started, but could not read its process id.", None
+            return True, f"{label} running (admin approved).", ElevatedProcess("darwin", pid=pid)
 
         if sys.platform == "win32":
             wrapper = Path(tempfile.mkdtemp(prefix="pss-elevated-")) / "run.bat"
-            wrapper.write_text(
-                "@echo off\r\n"
-                f"echo Starting {label} - accept the admin prompt.\r\n"
-                f"cd /d {cwd}\r\n"
-                f"{command}\r\n"
-                "pause\r\n"
+            wrapper.write_text(f'@echo off\r\ncd /d {cwd}\r\n{command} > "{log_path}" 2>&1\r\n')
+            ps = (
+                f"$p = Start-Process -FilePath cmd -ArgumentList '/c \"{wrapper}\"' "
+                "-Verb RunAs -WindowStyle Hidden -PassThru; $p.Id"
             )
-            subprocess.run(
-                [
-                    "powershell",
-                    "-NoProfile",
-                    "-Command",
-                    f"Start-Process cmd -ArgumentList '/k \"{wrapper}\"' -Verb RunAs",
-                ],
-                check=False,
+            result = subprocess.run(
+                ["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True, timeout=120
             )
-            return True, "Requesting admin approval — accept the prompt to start."
+            out = result.stdout.strip()
+            if not out.isdigit():
+                return False, "Cancelled or failed to start.", None
+            return True, f"{label} running (admin approved).", ElevatedProcess("win32", pid=int(out))
 
-        # Linux: best-effort across common terminal emulators.
-        shell_cmd = f'cd {shlex.quote(str(cwd))} && {command}; echo; read -p "Press Enter to close..."'
-        for term in ("x-terminal-emulator", "gnome-terminal", "konsole", "xfce4-terminal", "xterm"):
-            exe = shutil.which(term)
+        # Linux: prefer a native GUI polkit prompt — no terminal window.
+        shell_cmd = f"cd {shlex.quote(str(cwd))} && ( {command} ) > {shlex.quote(str(log_path))} 2>&1 < /dev/null"
+        for elevator in ("pkexec", "kdesudo", "gksudo"):
+            exe = shutil.which(elevator)
             if not exe:
                 continue
-            popen_args = (
-                [exe, "--", "bash", "-c", shell_cmd]
-                if term == "gnome-terminal"
-                else [exe, "-e", f"bash -c {shlex.quote(shell_cmd)}"]
+            proc = subprocess.Popen([exe, "bash", "-c", shell_cmd])
+            return (
+                True,
+                f"{label} running — enter your password in the {elevator} prompt.",
+                ElevatedProcess("linux", proc=proc),
             )
-            subprocess.Popen(popen_args)
-            return True, f"Opened {term} — enter your sudo password there to start."
-        return False, f"No terminal emulator found. Run manually:\n  {command}"
-    except OSError as e:
-        return False, str(e)
+        return False, f"No GUI privilege prompt found (install polkit). Run manually:\n  sudo {command}", None
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return False, str(e), None
 
 
 def launch_autoloader(
@@ -548,21 +584,21 @@ def launch_autoloader(
     target: str = AUTOLOADER_DEFAULT_TARGET,
     http_port: int | None = None,
     verbose: bool = False,
-) -> tuple[bool, str]:
-    """Open a new terminal that runs the autoloader with the elevated
-    privileges it needs (DNS on UDP 53, HTTPS on TCP 443).
+) -> tuple[bool, str, ElevatedProcess | None]:
+    """Start the autoloader in the background with the elevated privileges
+    it needs (DNS on UDP 53, HTTPS on TCP 443) — no terminal window.
     """
     if not script_path.exists():
-        return False, f"Script not found: {script_path}"
+        return False, f"Script not found: {script_path}", None
     python = "python3" if sys.platform != "win32" else (shutil.which("python") or shutil.which("py") or "python")
     args = [f"--target {shlex.quote(target)}"]
     if http_port:
         args.append(f"--http-port {int(http_port)}")
     if verbose:
         args.append("--verbose")
-    prefix = "" if sys.platform == "win32" else "sudo "
-    command = f"{prefix}{python} {shlex.quote(str(script_path))} {' '.join(args)}"
-    return _open_elevated(command, script_path.parent, "PS5 WebKit Autoloader")
+    command = f"{python} {shlex.quote(str(script_path))} {' '.join(args)}"
+    log_path = script_path.parent / "autoloader.log"
+    return run_elevated_background(command, script_path.parent, "PS5 WebKit Autoloader", log_path)
 
 
 # ==================================================== Local DNS spoofing
@@ -585,13 +621,13 @@ def launch_local_dns(
     *,
     port: int = 53,
     upstream: str | None = None,
-) -> tuple[bool, str]:
-    """Write ``records`` to disk and open an elevated terminal running the
-    local DNS responder against them.
+) -> tuple[bool, str, ElevatedProcess | None]:
+    """Write ``records`` to disk and start the local DNS responder against
+    them in the background — no terminal window.
 
     Args:
         records: ``[{"domain": str, "ip": str, "enabled": bool}, ...]``.
-        work_dir: folder to write the records JSON into.
+        work_dir: folder to write the records JSON and log into.
         port: UDP port to bind (53 for real devices to use it as their DNS).
         upstream: optional resolver IP to forward non-matching queries to
             (Pi-hole-style — only the listed domains are overridden). Leave
@@ -599,20 +635,20 @@ def launch_local_dns(
     """
     script = local_dns_script()
     if not script.exists():
-        return False, f"Script not found: {script}"
+        return False, f"Script not found: {script}", None
 
     work_dir = Path(work_dir)
     work_dir.mkdir(parents=True, exist_ok=True)
     records_path = work_dir / "dns_records.json"
     enabled = [r for r in records if r.get("enabled", True) and r.get("domain") and r.get("ip")]
     if not enabled:
-        return False, "Add at least one enabled domain -> IP record first."
+        return False, "Add at least one enabled domain -> IP record first.", None
     records_path.write_text(json.dumps(enabled, indent=2), encoding="utf-8")
 
     python = "python3" if sys.platform != "win32" else (shutil.which("python") or shutil.which("py") or "python")
-    prefix = "" if sys.platform == "win32" else "sudo "
     args = [f"--records {shlex.quote(str(records_path))}", f"--port {int(port)}"]
     if upstream:
         args.append(f"--upstream {shlex.quote(upstream)}")
-    command = f"{prefix}{python} {shlex.quote(str(script))} {' '.join(args)}"
-    return _open_elevated(command, script.parent, "Local DNS")
+    command = f"{python} {shlex.quote(str(script))} {' '.join(args)}"
+    log_path = work_dir / "dns.log"
+    return run_elevated_background(command, script.parent, "Local DNS", log_path)
