@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PS5 SlopKit Jailbreak</title>
+  <link rel="stylesheet" href="main.css?v=final">
+<style>
+
+  :root { color-scheme: dark; }
+  html, body {
+    background: #0b1020 !important;
+    background-image:
+      radial-gradient(60vw 60vw at 8% 4%, rgba(79,157,255,.38), transparent 60%),
+      radial-gradient(55vw 55vw at 92% 96%, rgba(126,224,162,.34), transparent 60%),
+      radial-gradient(50vw 50vw at 88% 6%, rgba(190,120,255,.28), transparent 60%),
+      linear-gradient(135deg, #0b1020, #131a2e 55%, #0a0f1c) !important;
+    background-attachment: fixed !important;
+    color: #eef2f8 !important;
+    font-family: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif
+      !important;
+    margin: 0; padding: 0;
+  }
+  * { box-sizing: border-box; }
+  a { -webkit-tap-highlight-color: transparent; }
+
+  body { padding: 20px 14px 34px !important;
+         display: flex; flex-direction: column; align-items: center; }
+  body > .p-2:first-of-type, #main-content, .position-relative {
+    width: 100%; max-width: 620px; margin-left: auto; margin-right: auto;
+  }
+  h1 { font-weight: 800 !important; font-size: clamp(21px, 4.6vw, 31px) !important;
+       letter-spacing: -.01em; text-shadow: 0 2px 18px rgba(0,0,0,.45);
+       margin: 4px 0 6px !important; }
+  #top-bar-text, .text-secondary { color: rgba(226,234,246,.72) !important; }
+  #current-fw { color: #92eeb4 !important; text-shadow: 0 0 18px rgba(126,224,162,.5); }
+  #main-content {
+    padding: 22px 18px; border-radius: 26px; margin: 12px auto 16px;
+    background: rgba(255,255,255,.07);
+    -webkit-backdrop-filter: blur(20px) saturate(140%);
+    backdrop-filter: blur(20px) saturate(140%);
+    border: 1px solid rgba(255,255,255,.16);
+    box-shadow: 0 10px 40px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.18);
+  }
+  .btn {
+    display: block !important; width: 100%; margin: 10px 0 !important;
+    padding: 17px 22px !important; border-radius: 18px !important;
+    font-size: clamp(15px, 2.6vw, 19px) !important; font-weight: 700 !important;
+    color: #fff !important; text-decoration: none !important; cursor: pointer;
+    background: rgba(255,255,255,.08) !important;
+    -webkit-backdrop-filter: blur(12px) saturate(140%);
+    backdrop-filter: blur(12px) saturate(140%);
+    border: 1px solid rgba(255,255,255,.18) !important;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.2);
+    -webkit-transition: all .18s ease; transition: all .18s ease;
+  }
+  #run-jb {
+    background: linear-gradient(135deg, rgba(126,224,162,.30),
+                rgba(79,157,255,.26)) !important;
+    border-color: rgba(126,224,162,.45) !important;
+  }
+  .btn:hover, .btn:focus {
+    -webkit-transform: translateY(-3px); transform: translateY(-3px);
+    border-color: rgba(255,255,255,.45) !important;
+    box-shadow: 0 14px 36px rgba(126,224,162,.32);
+  }
+  /* Credits panel — kept and given its own frosted card. */
+  .position-relative {
+    padding: 16px 18px !important; border-radius: 20px; margin-top: 4px !important;
+    background: rgba(255,255,255,.05);
+    -webkit-backdrop-filter: blur(14px) saturate(140%);
+    backdrop-filter: blur(14px) saturate(140%);
+    border: 1px solid rgba(255,255,255,.12);
+    font-size: 12.5px; line-height: 1.6;
+  }
+
+</style>
+<style>
+
+  :root { color-scheme: dark; }
+  html, body {
+    background: #0b1020 !important;
+    background-image:
+      radial-gradient(60vw 60vw at 8% 4%, rgba(79,157,255,.38), transparent 60%),
+      radial-gradient(55vw 55vw at 92% 96%, rgba(126,224,162,.34), transparent 60%),
+      radial-gradient(50vw 50vw at 88% 6%, rgba(190,120,255,.28), transparent 60%),
+      linear-gradient(135deg, #0b1020, #131a2e 55%, #0a0f1c) !important;
+    background-attachment: fixed !important;
+    color: #eef2f8 !important;
+    font-family: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif
+      !important;
+    margin: 0; padding: 0;
+  }
+  * { box-sizing: border-box; }
+  a { -webkit-tap-highlight-color: transparent; }
+
+  body { padding: 20px 14px 34px !important;
+         display: flex; flex-direction: column; align-items: center; }
+  body > .p-2:first-of-type, #main-content, .position-relative {
+    width: 100%; max-width: 620px; margin-left: auto; margin-right: auto;
+  }
+  h1 { font-weight: 800 !important; font-size: clamp(21px, 4.6vw, 31px) !important;
+       letter-spacing: -.01em; text-shadow: 0 2px 18px rgba(0,0,0,.45);
+       margin: 4px 0 6px !important; }
+  #top-bar-text, .text-secondary { color: rgba(226,234,246,.72) !important; }
+  #current-fw { color: #92eeb4 !important; text-shadow: 0 0 18px rgba(126,224,162,.5); }
+  #main-content {
+    padding: 22px 18px; border-radius: 26px; margin: 12px auto 16px;
+    background: rgba(255,255,255,.07);
+    -webkit-backdrop-filter: blur(20px) saturate(140%);
+    backdrop-filter: blur(20px) saturate(140%);
+    border: 1px solid rgba(255,255,255,.16);
+    box-shadow: 0 10px 40px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.18);
+  }
+  .btn {
+    display: block !important; width: 100%; margin: 10px 0 !important;
+    padding: 17px 22px !important; border-radius: 18px !important;
+    font-size: clamp(15px, 2.6vw, 19px) !important; font-weight: 700 !important;
+    color: #fff !important; text-decoration: none !important; cursor: pointer;
+    background: rgba(255,255,255,.08) !important;
+    -webkit-backdrop-filter: blur(12px) saturate(140%);
+    backdrop-filter: blur(12px) saturate(140%);
+    border: 1px solid rgba(255,255,255,.18) !important;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.2);
+    -webkit-transition: all .18s ease; transition: all .18s ease;
+  }
+  #run-jb {
+    background: linear-gradient(135deg, rgba(126,224,162,.30),
+                rgba(79,157,255,.26)) !important;
+    border-color: rgba(126,224,162,.45) !important;
+  }
+  .btn:hover, .btn:focus {
+    -webkit-transform: translateY(-3px); transform: translateY(-3px);
+    border-color: rgba(255,255,255,.45) !important;
+    box-shadow: 0 14px 36px rgba(126,224,162,.32);
+  }
+  /* Credits panel — kept and given its own frosted card. */
+  .position-relative {
+    padding: 16px 18px !important; border-radius: 20px; margin-top: 4px !important;
+    background: rgba(255,255,255,.05);
+    -webkit-backdrop-filter: blur(14px) saturate(140%);
+    backdrop-filter: blur(14px) saturate(140%);
+    border: 1px solid rgba(255,255,255,.12);
+    font-size: 12.5px; line-height: 1.6;
+  }
+
+</style>
+</head>
+<body>
+  <div class="p-2">
+    <h1 class="text-center">PS5 SlopKit Jailbreak (9.00-12.00)</h1>
+    <p class="text-center" id="top-bar-text">Current Firmware: <span class="fw-bold" id="current-fw">Unknown</span></p>
+  </div>
+
+  <div id="main-content">
+    <div id="pre-jb-view" class="selected">
+      <a tabindex="0" class="btn fw-bold" id="run-jb"
+         href="slopkit/poops.html?go=1&amp;auto=1&amp;production=1&amp;trigger=netcontrol&amp;attempts=8&amp;only=ps0_preflight,ps1_prepare,ps3_stage0,ps4_validate,ps5_stage1,ps6_stage2,ps8_stage3,ps9_stage4,ps10_stage5&amp;log=debug&amp;payload=1&amp;v=final">Jailbreak</a>
+      <a tabindex="0" class="btn btn-secondary" id="run-sender"
+         href="slopkit/poops.html?go=1&amp;auto=1&amp;production=1&amp;trigger=netcontrol&amp;attempts=8&amp;only=ps0_preflight,ps1_prepare,ps3_stage0,ps4_validate,ps5_stage1,ps6_stage2,ps8_stage3,ps9_stage4,ps10_stage5&amp;log=debug&amp;payload=1&amp;reuse=1&amp;v=final">Payloads (sender)</a>
+    </div>
+  </div>
+
+  <div class="position-relative text-center p-2 mb-2">
+    <p class="text-secondary">Credits</p>
+    <p class="text-secondary mt-2">Jordy, Egy, Sonic, Yenyen, Zeco, Gezine, Echostretch, Ufm42, TheFloW, John Tornblom, Flatz, Idlesauce and PS5 R&amp;D Discord.</p>
+  </div>
+
+  <script>
+    try {
+      var firmwareMatch = /PlayStation 5\/(\d+\.\d+)/.exec(navigator.userAgent);
+      var firmware = firmwareMatch ? firmwareMatch[1] : "";
+      document.getElementById("current-fw").textContent = firmware || "Not detected";
+    } catch (e) { }
+    try { document.getElementById("run-jb").focus(); } catch (e) { }
+  </script>
+</body>
+</html>

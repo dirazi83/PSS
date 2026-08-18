@@ -8,7 +8,7 @@
 
 **PKG manager & remote installer · PS5 PFS compressor · payload sender · FTP client**
 
-![Version](https://img.shields.io/badge/version-1.0.6-6366f1)
+![Version](https://img.shields.io/badge/version-1.0.7-6366f1)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-blue)
 ![UI](https://img.shields.io/badge/UI-Windows%2011%20dark%20(PySide6)-0a84ff)
 ![License](https://img.shields.io/badge/license-GPLv3-green)
@@ -85,28 +85,40 @@ Batch-compress PS5 game dumps into mountable images — powered by **MkPFS 0.0.9
 
 ### 🌐 Exploit Host — one PS4 + PS5 self-host
 A single local host that serves both consoles, so the console browser loads exploits from
-*your* PC instead of a live site.
+*your* PC instead of a live site. **Works offline from first launch** — the content ships
+inside the app, no download required.
 
-- **Download & Install** — pulls one `self-host.zip` (from your GitHub release), extracts it
-  and **auto-selects the path**. Day to day the user only presses **Start / Stop**.
+- **Bundled, not downloaded** — PS4 (karo) + PS5 (slopkit) content ships inside the app.
+  **Download & Install** only lights up when a background check finds a genuinely newer
+  `self-host.zip` on GitHub; otherwise it stays off and the shipped copy is used as-is.
 - **Straight to the host, no menu** — the console picks PS4 or PS5 on the landing page and
   lands directly on its exploit site:
   - **PS4** → `karo218.ir`
   - **PS5** → `slopkit` (jordyidk)
-- **Glassmorphism reskin** — both mirrored pages get a frosted-glass, blurred-gradient look
-  applied as a pure CSS overlay. The original markup/scripts/links (and each project's own
-  credits) are untouched, so nothing about the exploit itself can break; styling degrades
-  gracefully on the older WebKit in the PS4/PS5 browsers.
+- **Glassmorphism reskin, every page** — every mirrored page (not just the front page —
+  firmware variants, sender pages, everything a site links to) gets a frosted-glass,
+  blurred-gradient look applied as a pure CSS overlay. The original markup/scripts/links
+  (and each project's own credits) are untouched, so nothing about the exploit itself can
+  break; styling degrades gracefully on the older WebKit in the PS4/PS5 browsers.
 - **Rebuild from sites** — advanced: mirrors the PS4 + PS5 sources live and zips a fresh
-  `self-host.zip` to upload once (needs internet; nothing copyrighted ships in the app).
+  `self-host.zip` to upload once (needs internet; nothing copyrighted ships in the repo).
 - **Local server** — Start / Stop / Open with the **LAN URL** shown for the console.
 
-**PS5 WebKit Autoloader** — the [ps5-webkit-autoloader](https://github.com/itsPLK/ps5-webkit-autoloader)
-host script ships **bundled inside the app** (works fully offline):
-- **Save Autoloader…** copies it anywhere to run with Python.
-- **Check for Latest** compares the bundled version against the newest GitHub release, shows
-  both versions, and — only after you confirm — downloads and **validates** the new script
-  before it ever replaces your copy. The bundled fallback is never touched.
+### 🛡️ DNS Spoofer
+Pi-hole-style local DNS records, plus the PS5 WebKit Autoloader — both start with a native
+OS admin prompt, no terminal window.
+
+- **Local DNS Records** — a domain → IP table (add/remove rows, optional upstream resolver
+  to forward everything else instead of blocking it). One click adds **20 known PlayStation
+  telemetry/update hosts**, mapped to a blackhole IP so a console can't phone home.
+- **Start Local DNS also starts Exploit Host** — one button hosts both the spoofing and the
+  actual content, instead of juggling two tabs.
+- **PS5 WebKit Autoloader** — the [ps5-webkit-autoloader](https://github.com/itsPLK/ps5-webkit-autoloader)
+  host script ships bundled (works fully offline); **Run Autoloader** starts it with your
+  target domain and optional test port.
+- **No terminal, ever** — both start via the OS's own elevation prompt (macOS password/Touch
+  ID, Windows UAC, Linux polkit). The app never sees your password; Start/Stop and an
+  **Open Log** button live right in the tab since there's no terminal to watch output in.
 
 ### ➤ Payload Sender
 - Send **ELF / BIN / JAR** payloads to a console over TCP (e.g. etaHEN, GoldHEN).
@@ -205,6 +217,21 @@ GPLv3. See the dependencies' own licenses for their terms.
 ---
 
 ## Changelog
+
+### v1.0.7
+- **New DNS Spoofer tab** — Pi-hole-style local DNS records (domain → IP, optional upstream
+  forwarding) with a one-click PlayStation telemetry block-list preset. **Start Local DNS**
+  now also auto-starts Exploit Host, so one button hosts both the spoofing and the content.
+- **Native admin prompt, no terminal** — Local DNS and the PS5 WebKit Autoloader start via
+  the OS's own elevation dialog (macOS password/Touch ID, Windows UAC, Linux polkit) with
+  real Start/Stop in the app, instead of opening a Terminal window.
+- **Exploit Host content now ships inside the app** — works offline from first launch, no
+  download needed. **Download & Install** only appears when GitHub actually has something
+  newer than the bundled copy.
+- **Glassmorphism reskin now covers every page** of the mirrored PS4/PS5 sites (firmware
+  variants, sender pages, etc.), not just each site's front page.
+- Windows 11-style top navigation, SVG icon set (no more font-glyph "tofu" boxes), and a
+  compact top-menu style replacing the earlier Fluent left-nav.
 
 ### v1.0.6
 - **MkPFS engine updated to 0.0.9** — pure-Python exFAT, multicore + zlib-ng speedups, and

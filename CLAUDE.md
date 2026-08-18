@@ -100,17 +100,39 @@ wheel (`packages = ["mkpfs"]`) and is built/released separately (see
   - `library_tab.py` — PKG library UI (scan, tag, queue, remote install)
   - `remote_install.py` — `FolderHttpServer`/`ExploitHost` (serves a folder
     over HTTP to the console) + PS4/PS5 remote-install protocols
-  - `exploit_search_tab.py` — Exploit Host tab UI (bundle install, server
-    Start/Stop, WebKit Autoloader download/update)
+  - `exploit_search_tab.py` — Exploit Host tab UI. The self-host content
+    (PS4 karo + PS5 slopkit) ships **inside the app** (`selfhost/`, below) so
+    Start works with zero setup; `_autodetect_installed()` prefers a
+    downloaded/rebuilt copy in `~/.playstation_studio/host/selfhost/site`
+    over the bundled fallback. `BundleUpdateChecker` runs on tab open and
+    only enables **Download & Install** when GitHub actually has a newer
+    `self-host.zip` — never shows it otherwise.
+  - `dns_spoof_tab.py` — DNS Spoofer tab: a Pi-hole-style local DNS records
+    table (domain → IP, optional upstream forwarding) plus the PS5 WebKit
+    Autoloader launcher. **Start Local DNS also auto-starts the Exploit Host
+    file server** (`_start_exploit_host()`, unprivileged, port 8080) against
+    `_selfhost_dir()` — one button instead of juggling two tabs.
   - `host_hub.py` — builds the self-host bundle: mirrors karo (PS4) and
     slopkit-jordyidk (PS5) with a glassmorphism CSS reskin injected via
-    `_inject_css()` (pure CSS overlay — never touches the mirrored site's
-    markup/scripts, so exploit functionality can't break); also downloads/
-    validates the bundled `ps5-webkit-autoloader` host script. Read its
-    module docstring before changing the bundle format.
-  - `autoloader/` — bundled `webkit-autoloader-host_v0.3.0.py` (offline
-    fallback; `AutoloaderChecker`/`AutoloaderDownloader` in `host_hub.py`
-    manage checking/replacing it, never silently)
+    `_inject_css_all()` (applied to **every** crawled page under a site, not
+    just its `index.html` — pure CSS overlay, never touches markup/scripts,
+    so exploit functionality can't break). `bundled_selfhost()` points at the
+    in-app copy; `SELFHOST_BUNDLE_VERSION` + `BundleUpdateChecker` gate the
+    download. `run_elevated_background()` / `ElevatedProcess` start the
+    local-DNS responder and the autoloader with the OS's **native** admin
+    prompt (macOS Touch ID/password, Windows UAC, Linux polkit) — no
+    terminal window, app never sees the password; each returns a handle with
+    `.stop()`. Read the module docstring before changing any of this.
+  - `selfhost/` — the self-host content bundled inside the app (PS4 karo +
+    PS5 slopkit-jordyidk, pre-crawled and reskinned). Regenerate by running
+    `BundleBuilder`'s crawl/inject steps against this path directly, then
+    bump `SELFHOST_BUNDLE_VERSION` in `host_hub.py`.
+  - `autoloader/` — bundled `webkit-autoloader-host_v0.3.0.py`, the only copy
+    used (no download/update path — see `dns_spoof_tab.py`).
+  - `dns_tools/local_dns_server.py` — the standalone, dependency-free DNS
+    responder `launch_local_dns()` runs elevated; answers A queries from a
+    JSON records file, NXDOMAINs (or forwards to `--upstream`) everything
+    else.
   - `exploit_host/` — bundled static exploit files served for PS4
   - `pkg_renamer_tab.py`, `pkg_parser.py`, `rename.py` — PKG renaming
 - `ps5_compressor/` — PS5 PFS/exFAT packing UI, wraps the vendored `mkpfs`

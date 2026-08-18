@@ -79,7 +79,7 @@ PS5_SITES = [
     ("slopkit-jordyidk", "https://jordyidk.github.io/slopkit/"),
 ]
 
-_ASSET_RE = re.compile(r'(?:href|src)\s*=\s*["\']([^"\'#?]+)["\']', re.IGNORECASE)
+_ASSET_RE = re.compile(r'(?:href|src)\s*=\s*["\']([^"\']+)["\']', re.IGNORECASE)
 
 
 def crawl_site(
@@ -142,7 +142,12 @@ def crawl_site(
         if "html" in ctype or rel.endswith((".html", "/")):
             text = data.decode("utf-8", "ignore")
             for m in _ASSET_RE.findall(text):
-                nxt = urllib.parse.urljoin(cur, m)
+                # Drop query/fragment (cache-busters like "main.css?v=final")
+                # so the URL maps to a real file, not a query-specific alias.
+                clean = m.split("?", 1)[0].split("#", 1)[0]
+                if not clean:
+                    continue
+                nxt = urllib.parse.urljoin(cur, clean)
                 np = urllib.parse.urlsplit(nxt)
                 if np.netloc == base_host and np.path.startswith(base_prefix) and nxt not in seen:
                     queue.append(nxt)
@@ -172,6 +177,19 @@ def _inject_css(html_path: Path, css: str) -> None:
     block = f"<style>\n{css}\n</style>\n"
     text = text[:idx] + block + text[idx:] if idx != -1 else block + text
     html_path.write_text(text, encoding="utf-8")
+
+
+def _inject_css_all(dir_path: Path, css: str) -> int:
+    """Apply :func:`_inject_css` to every crawled page under ``dir_path``,
+    not just the entry ``index.html`` — a site's sub-pages (firmware
+    variants, sender pages, etc.) get the same reskin as its front page.
+    Returns how many pages were touched.
+    """
+    count = 0
+    for html_file in Path(dir_path).rglob("*.html"):
+        _inject_css(html_file, css)
+        count += 1
+    return count
 
 
 class BundleBuilder(QThread):
@@ -214,13 +232,67 @@ class BundleBuilder(QThread):
                         on_progress=self.progress.emit,
                         is_cancelled=lambda: self._cancel,
                     )
-                    _inject_css(target / "index.html", css)
+                    styled = _inject_css_all(target, css)
+                    self.progress.emit(f"Reskinned {styled} page(s) under {slug}/")
             self.progress.emit("Zipping bundle…")
             zip_base = self.dest.parent / "self-host"
             archive = shutil.make_archive(str(zip_base), "zip", str(self.dest))
             self.done.emit(archive)
         except Exception as e:  # surface any build error to the UI
             self.failed.emit(str(e))
+
+
+# The self-host content ships inside the app package (offline out of the
+# box) — no download needed on first run. Bump this whenever selfhost/ is
+# regenerated with fresh content, so BundleUpdateChecker can tell whether a
+# GitHub release actually carries something newer.
+SELFHOST_BUNDLE_VERSION = "1.0.7"
+RELEASES_API = "https://api.github.com/repos/dirazi83/PSS/releases/latest"
+
+
+def bundled_selfhost() -> Path:
+    """Path to the self-host content shipped inside the app (PS4 karo +
+    PS5 slopkit mirrors, pre-built with the glass reskin).
+    """
+    return Path(__file__).parent / "selfhost"
+
+
+class BundleUpdateChecker(QThread):
+    """Check whether the latest GitHub release ships a newer self-host.zip
+    than the version bundled in this build. Nothing downloads until the
+    user presses Download & Install — this just decides whether to show it.
+    """
+
+    done = Signal(dict)  # {ok, available, latest, current, asset_url, error?}
+
+    def __init__(self, current: str, parent: object = None) -> None:
+        super().__init__(parent)
+        self.current = current
+
+    def run(self) -> None:
+        try:
+            req = urllib.request.Request(RELEASES_API, headers={**_UA, "Accept": "application/vnd.github+json"})
+            with urllib.request.urlopen(req, timeout=15, context=_SSL) as r:
+                data = json.load(r)
+        except (OSError, ValueError) as e:
+            self.done.emit({"ok": False, "error": str(e)})
+            return
+
+        tag = str(data.get("tag_name", "") or "").lstrip("vV")
+        asset_url = ""
+        for a in data.get("assets", []):
+            if a.get("name") == "self-host.zip":
+                asset_url = a.get("browser_download_url", "")
+                break
+        self.done.emit(
+            {
+                "ok": True,
+                "available": bool(asset_url) and tag > self.current,
+                "latest": tag,
+                "current": self.current,
+                "asset_url": asset_url,
+            }
+        )
 
 
 class BundleDownloader(QThread):

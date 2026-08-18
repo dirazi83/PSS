@@ -6,6 +6,11 @@ OS's own admin prompt (macOS password/Touch ID, Windows UAC, Linux polkit) —
 no terminal window, and the app never sees that password. Start/Stop and
 status live right here; output goes to a log file (Open Log) since there is
 no terminal to watch it in.
+
+Starting Local DNS also starts the Exploit Host file server (unprivileged,
+in-process, port 8080) against the self-host content, so a spoofed domain
+actually resolves to something once the console browses to it — one button
+instead of juggling two tabs.
 """
 
 from __future__ import annotations
@@ -41,9 +46,15 @@ from .host_hub import (
     AUTOLOADER_PINNED_VERSION,
     ElevatedProcess,
     bundled_autoloader,
+    bundled_selfhost,
     launch_autoloader,
     launch_local_dns,
 )
+from .remote_install import ExploitHost
+
+# Unprivileged port for the auto-started Exploit Host server — avoids asking
+# for a second elevation prompt on top of the DNS one (port 80 needs root).
+EXPLOIT_HOST_PORT = 8080
 
 CFG = "dns_spoof"
 
@@ -86,6 +97,7 @@ class DnsSpoofTab(QWidget):
         self.setObjectName("DnsSpoofTab")
         self._dns_proc: ElevatedProcess | None = None
         self._al_proc: ElevatedProcess | None = None
+        self._exploit_server: ExploitHost | None = None
         self._dns_log = HOST_DIR / "dns" / "dns.log"
         self._al_log = bundled_autoloader().parent / "autoloader.log"
         self._build_ui()
@@ -347,6 +359,7 @@ class DnsSpoofTab(QWidget):
         self.dns_status.setText("●  Running")
         self.dns_status.setStyleSheet(f"color: {Win11Palette.success}; font-size: 13px;")
         self.run_al_btn.setEnabled(False)
+        self._start_exploit_host()
 
     def _stop_local_dns(self) -> None:
         if self._dns_proc:
@@ -357,7 +370,39 @@ class DnsSpoofTab(QWidget):
         self.dns_status.setText("●  Stopped")
         self.dns_status.setStyleSheet(f"color: {Win11Palette.text_faint}; font-size: 13px;")
         self.run_al_btn.setEnabled(self._al_proc is None)
+        self._stop_exploit_host()
         self._log("Local DNS stopped.")
+
+    def _selfhost_dir(self) -> Path | None:
+        """Whatever self-host content is available — an installed/rebuilt
+        copy first, else the bundled one shipped with the app.
+        """
+        installed = HOST_DIR / "selfhost" / "site"
+        if (installed / "index.html").exists():
+            return installed
+        bundled = bundled_selfhost()
+        if (bundled / "index.html").exists():
+            return bundled
+        return None
+
+    def _start_exploit_host(self) -> None:
+        if self._exploit_server is not None:
+            return
+        folder = self._selfhost_dir()
+        if folder is None:
+            self._log("No self-host content found — Exploit Host not started.")
+            return
+        self._exploit_server = ExploitHost(str(folder), EXPLOIT_HOST_PORT)
+        self._exploit_server.started_ok.connect(
+            lambda port: self._log(f"Exploit Host running — browse to http://<this PC's IP>:{port}/")
+        )
+        self._exploit_server.failed.connect(lambda err: self._log(f"Exploit Host failed to start: {err}"))
+        self._exploit_server.start()
+
+    def _stop_exploit_host(self) -> None:
+        if self._exploit_server:
+            self._exploit_server.stop()
+            self._exploit_server = None
 
     # ============================================================ autoloader
     def _toggle_autoloader(self) -> None:
@@ -394,7 +439,8 @@ class DnsSpoofTab(QWidget):
 
     def shutdown(self) -> None:
         """Stop anything still running so closing the app can't leave a
-        privileged DNS/HTTPS spoofer running invisibly in the background.
+        privileged DNS/HTTPS spoofer (or the paired file server) running
+        invisibly in the background.
         """
         if self._dns_proc:
             self._dns_proc.stop()
@@ -402,3 +448,4 @@ class DnsSpoofTab(QWidget):
         if self._al_proc:
             self._al_proc.stop()
             self._al_proc = None
+        self._stop_exploit_host()

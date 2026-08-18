@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Self-Host</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif; color: #eef2f8;
+    background:
+      radial-gradient(60vw 60vw at 10% 6%, rgba(79,157,255,.45), transparent 60%),
+      radial-gradient(55vw 55vw at 90% 94%, rgba(126,224,162,.40), transparent 60%),
+      radial-gradient(50vw 50vw at 88% 8%, rgba(190,120,255,.33), transparent 60%),
+      linear-gradient(135deg, #0b1020, #131a2e 55%, #0a0f1c);
+    background-attachment: fixed;
+    display: flex; align-items: center; justify-content: center;
+    padding: 24px; min-height: 100vh;
+  }
+  .glass {
+    background: rgba(255,255,255,.07);
+    backdrop-filter: blur(22px) saturate(140%);
+    -webkit-backdrop-filter: blur(22px) saturate(140%);
+    border: 1px solid rgba(255,255,255,.16);
+    box-shadow: 0 10px 40px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.18);
+  }
+  .wrap { border-radius: 28px; padding: 42px 34px; text-align: center;
+          max-width: 760px; width: 100%; }
+  h1 { font-size: clamp(26px, 6vw, 42px); font-weight: 800; letter-spacing: -.02em;
+       margin: 0 0 6px; text-shadow: 0 2px 20px rgba(0,0,0,.35); }
+  p.lead { color: rgba(226,234,246,.72); margin: 0 0 30px; font-size: 15px; }
+  .choices { display: flex; gap: 20px; flex-wrap: wrap; justify-content: center; }
+  a.tile {
+    flex: 1 1 240px; min-height: 190px; border-radius: 22px; text-decoration: none;
+    color: #fff; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 10px; background: rgba(255,255,255,.06);
+    backdrop-filter: blur(14px) saturate(140%);
+    -webkit-backdrop-filter: blur(14px) saturate(140%);
+    border: 1px solid rgba(255,255,255,.16);
+    box-shadow: 0 8px 30px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.2);
+    transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+  }
+  a.tile:hover { transform: translateY(-6px); border-color: rgba(255,255,255,.4); }
+  a.tile.ps4:hover { box-shadow: 0 16px 44px rgba(79,157,255,.42); }
+  a.tile.ps5:hover { box-shadow: 0 16px 44px rgba(126,224,162,.42); }
+  a.tile .badge { font-size: 46px; font-weight: 800; letter-spacing: .04em; }
+  a.tile .name { font-size: 16px; color: rgba(226,234,246,.8); }
+  a.ps4 .badge { color: #7fbaff; text-shadow: 0 0 24px rgba(79,157,255,.6); }
+  a.ps5 .badge { color: #92eeb4; text-shadow: 0 0 24px rgba(126,224,162,.6); }
+</style></head><body>
+  <div class="glass wrap">
+    <h1>Choose your console</h1>
+    <p class="lead">Served locally from your PC — pick a console to continue.</p>
+    <div class="choices">
+      <a class="tile ps4" href="ps4/karo/"><span class="badge">PS4</span>
+         <span class="name">Web exploit host</span></a>
+      <a class="tile ps5" href="ps5/slopkit-jordyidk/"><span class="badge">PS5</span>
+         <span class="name">Web exploit host</span></a>
+    </div>
+  </div>
+</body></html>
