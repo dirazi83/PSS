@@ -656,9 +656,16 @@ def launch_autoloader(
     target: str = AUTOLOADER_DEFAULT_TARGET,
     http_port: int | None = None,
     verbose: bool = False,
+    no_dns: bool = False,
 ) -> tuple[bool, str, ElevatedProcess | None]:
     """Start the autoloader in the background with the elevated privileges
-    it needs (DNS on UDP 53, HTTPS on TCP 443) — no terminal window.
+    it needs (HTTPS on TCP 443, and DNS on UDP 53 unless ``no_dns``) — no
+    terminal window.
+
+    Pass ``no_dns=True`` to run it alongside :func:`launch_local_dns` — the
+    autoloader then only serves HTTPS, and the local DNS responder (already
+    holding UDP 53) resolves ``target`` to this PC instead. Both can't bind
+    port 53 at once otherwise.
     """
     if not script_path.exists():
         return False, f"Script not found: {script_path}", None
@@ -668,6 +675,8 @@ def launch_autoloader(
         args.append(f"--http-port {int(http_port)}")
     if verbose:
         args.append("--verbose")
+    if no_dns:
+        args.append("--no-dns")
     command = f"{python} {shlex.quote(str(script_path))} {' '.join(args)}"
     log_path = script_path.parent / "autoloader.log"
     return run_elevated_background(command, script_path.parent, "PS5 WebKit Autoloader", log_path)
