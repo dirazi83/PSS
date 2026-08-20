@@ -9,6 +9,33 @@ A clean, modern dark theme with:
 
 from __future__ import annotations
 
+import re
+
+
+def _combo_arrow_path(color: str, size: int = 12) -> str:
+    """Path to a cached down-chevron PNG for ``QComboBox::down-arrow``.
+
+    QSS border-triangle tricks (border-left/right transparent, border-top
+    solid) are unreliable across Qt styles — some styles paint their own
+    "missing image" placeholder box instead of honouring the borders,
+    which is exactly the "square/blank box" dropdown-arrow bug. Qt's QSS
+    ``url()`` also does not reliably support ``data:`` URIs (silently
+    renders nothing), so the chevron is rendered once via the same SVG
+    pipeline every other icon in the app uses (see shared/icons.py) and
+    cached to a real file under the app data dir — a plain path is what
+    QSS ``url()`` actually supports everywhere.
+    """
+    from .config import CONFIG_DIR
+    from .icons import themed_pixmap
+
+    safe_color = re.sub(r"[^a-zA-Z0-9]", "", color)
+    cache_dir = CONFIG_DIR / "theme_cache"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    path = cache_dir / f"combo_arrow_{safe_color}_{size}.png"
+    if not path.exists():
+        themed_pixmap("chevron_down", color, size).save(str(path), "PNG")
+    return path.as_posix()
+
 
 class Win11Palette:
     """Windows 11 Task Manager color palette."""
@@ -71,6 +98,12 @@ class Win11Palette:
 
 def win11_stylesheet(p: type[Win11Palette] = Win11Palette) -> str:
     """Generate Windows 11 Task Manager style QSS."""
+    # Qt/PySide double-paints ::down-arrow when state-variant selectors
+    # (:hover::down-arrow etc.) coexist with the base rule — a QSS
+    # compound-subcontrol-pseudo-state bug, confirmed empirically. One
+    # static colour avoids it; the combo's border/background still dim on
+    # :disabled via a different (unaffected) selector.
+    arrow_normal = _combo_arrow_path(p.text_dim)
     return f"""
     /* ========================================
        ROOT & GLOBAL
@@ -366,15 +399,15 @@ def win11_stylesheet(p: type[Win11Palette] = Win11Palette) -> str:
 
     QComboBox::drop-down {{
         border: none;
-        width: 24px;
+        background: transparent;
+        width: 26px;
     }}
 
     QComboBox::down-arrow {{
-        image: none;
-        border-left: 5px solid transparent;
-        border-right: 5px solid transparent;
-        border-top: 6px solid {p.text_dim};
-        margin-right: 8px;
+        image: url({arrow_normal});
+        width: 12px;
+        height: 12px;
+        margin-right: 10px;
     }}
 
     QComboBox QAbstractItemView {{
