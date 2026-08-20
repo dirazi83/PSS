@@ -48,6 +48,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 from PySide6.QtCore import QThread, Signal
@@ -255,6 +256,97 @@ def bundled_selfhost() -> Path:
     PS5 slopkit mirrors, pre-built with the glass reskin).
     """
     return Path(__file__).parent / "selfhost"
+
+
+@dataclass
+class SelfHostEntry:
+    """One entry in the Self-Hosted registry — a locally available PS4/PS5
+    exploit host, or the WebKit Autoloader, that Exploit Host can serve.
+    """
+
+    id: str
+    name: str
+    platform: str  # "PS4" | "PS5"
+    kind: str  # "chooser" | "site" | "autoloader"
+    directory: Path | None  # HTTP serving root; None = doesn't change it
+    preferred_domain: str
+    available: bool
+    notes: str
+
+
+def discover_hosts(site_root: Path | None) -> list[SelfHostEntry]:
+    """Scan every locally bundled/installed PS4 and PS5 host, plus the PS5
+    WebKit Autoloader, into one registry — so none are hidden or forgotten.
+
+    ``site_root`` is whatever :func:`bundled_selfhost`-or-installed folder
+    is actually being used (its ``ps4/<slug>/`` and ``ps5/<slug>/``
+    subfolders each become one entry). The older, separately-bundled
+    ``exploit_host/`` static PS4 site and the Autoloader are always added
+    too, since they live outside that folder entirely.
+    """
+    hosts: list[SelfHostEntry] = []
+
+    if site_root and (site_root / "index.html").exists():
+        hosts.append(
+            SelfHostEntry(
+                id="chooser",
+                name="All (PS4 + PS5 chooser)",
+                platform="All",
+                kind="chooser",
+                directory=site_root,
+                preferred_domain=AUTOLOADER_DEFAULT_TARGET,
+                available=True,
+                notes="Console picks PS4 or PS5 on load.",
+            )
+        )
+        for platform, sub in (("PS4", "ps4"), ("PS5", "ps5")):
+            base = site_root / sub
+            if not base.is_dir():
+                continue
+            for entry_dir in sorted(base.iterdir()):
+                if entry_dir.is_dir() and (entry_dir / "index.html").exists():
+                    hosts.append(
+                        SelfHostEntry(
+                            id=f"{sub}-{entry_dir.name}",
+                            name=f"{platform} · {entry_dir.name}",
+                            platform=platform,
+                            kind="site",
+                            directory=entry_dir,
+                            preferred_domain=(AUTOLOADER_DEFAULT_TARGET if platform == "PS5" else ""),
+                            available=True,
+                            notes="Local mirror, glassmorphism-reskinned.",
+                        )
+                    )
+
+    legacy = Path(__file__).parent / "exploit_host"
+    if (legacy / "index.html").exists():
+        hosts.append(
+            SelfHostEntry(
+                id="legacy-ps4",
+                name="PS4 · Bundled Exploit Host",
+                platform="PS4",
+                kind="site",
+                directory=legacy,
+                preferred_domain="",
+                available=True,
+                notes="Older bundled static exploit host (separate from the karo mirror).",
+            )
+        )
+
+    al = bundled_autoloader()
+    hosts.append(
+        SelfHostEntry(
+            id="autoloader",
+            name="PS5 · WebKit Autoloader",
+            platform="PS5",
+            kind="autoloader",
+            directory=None,
+            preferred_domain=AUTOLOADER_DEFAULT_TARGET,
+            available=al.exists(),
+            notes="One-time install → PS5 homescreen app. Own HTTPS server (port 443).",
+        )
+    )
+    return hosts
 
 
 class BundleUpdateChecker(QThread):
