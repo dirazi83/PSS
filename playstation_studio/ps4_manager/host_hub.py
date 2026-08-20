@@ -672,6 +672,22 @@ class ElevatedProcess:
                 )
             elif self.kind == "win32" and self.pid:
                 subprocess.run(["taskkill", "/PID", str(self.pid), "/T", "/F"], check=False)
+            elif self.kind == "win32" and getattr(self, "script_name", ""):
+                # Fallback for start /B children with no captured PID —
+                # kill by matching the script name on the command line.
+                name = self.script_name  # type: ignore[attr-defined]
+                subprocess.run(
+                    [
+                        "wmic",
+                        "process",
+                        "where",
+                        f"CommandLine like '%%{name}%%'",
+                        "call",
+                        "terminate",
+                    ],
+                    check=False,
+                    timeout=30,
+                )
             elif self.proc is not None:
                 self.proc.terminate()
         except (OSError, subprocess.TimeoutExpired):
@@ -742,6 +758,133 @@ def run_elevated_background(
         return False, str(e), None
 
 
+def run_elevated_batch(
+    jobs: list[tuple[str, str, Path, Path]],
+) -> tuple[bool, str, list[ElevatedProcess]]:
+    """Run several privileged background jobs behind a **single** admin prompt.
+
+    Each job is ``(id, command, cwd, log_path)``. Any earlier copies of the
+    same commands are killed first (best-effort ``pkill -f`` on the exact
+    script paths), then each job is started detached and its PID reported
+    back keyed by ``id``.
+
+    Returns ``(ok, message, procs)`` — ``procs`` is aligned with the input
+    ``jobs`` list, with ``None``-equivalent entries dropped if a launch was
+    silently skipped (the caller can match by list length).
+    """
+    if not jobs:
+        return False, "No jobs to run.", []
+
+    procs: list[ElevatedProcess] = []
+    try:
+        if sys.platform == "darwin":
+            # Build one shell script that kills stale copies, starts each job
+            # detached, and prints "<id>=<pid>" lines we parse back out.
+            parts: list[str] = []
+            for job_id, command, cwd, log_path in jobs:
+                # Kill any stale copy of the exact same script (path match).
+                for tok in shlex.split(command):
+                    if tok.endswith(".py") and Path(tok).exists():
+                        parts.append(f"pkill -f {shlex.quote(tok)} 2>/dev/null || true")
+                        break
+                parts.append(
+                    f"cd {shlex.quote(str(cwd))} && ( {command} ) "
+                    f"> {shlex.quote(str(log_path))} 2>&1 < /dev/null & "
+                    f'echo "{job_id}=$!"'
+                )
+            inner = "; ".join(parts)
+            escaped = inner.replace("\\", "\\\\").replace('"', '\\"')
+            result = subprocess.run(
+                ["osascript", "-e", f'do shell script "{escaped}" with administrator privileges'],
+                capture_output=True,
+                text=True,
+                timeout=120,
+            )
+            if result.returncode != 0:
+                err = result.stderr.strip()
+                if "-128" in err or "User canceled" in err:
+                    return False, "Cancelled.", []
+                return False, err or "Failed to start elevated jobs.", []
+            pids: dict[str, int] = {}
+            for line in result.stdout.splitlines():
+                if "=" in line:
+                    k, v = line.split("=", 1)
+                    if v.strip().isdigit():
+                        pids[k.strip()] = int(v.strip())
+            for job_id, _cmd, _cwd, _log in jobs:
+                if job_id in pids:
+                    procs.append(ElevatedProcess("darwin", pid=pids[job_id]))
+            return True, "Started (admin approved).", procs
+
+        if sys.platform == "win32":
+            # One elevated cmd wrapper that kills stale copies and starts each
+            # job with `start /B`. PID capture on Windows is fragile with
+            # `start /B`, so ``ElevatedProcess.stop()`` falls back to killing
+            # by script name here (see the win32 branch of ``stop()``).
+            work = Path(tempfile.mkdtemp(prefix="pss-elevated-"))
+            lines = ["@echo off"]
+            script_names: list[str] = []
+            for _job_id, command, cwd, log_path in jobs:
+                for tok in shlex.split(command):
+                    if tok.endswith(".py") and Path(tok).exists():
+                        name = Path(tok).name
+                        script_names.append(name)
+                        pattern = f"%%{name}%%"
+                        lines.append(f"wmic process where \"CommandLine like '{pattern}'\" call terminate 2>nul")
+                        break
+                lines.append(f"cd /d {cwd}")
+                lines.append(f'start /B "" cmd /c ({command}) > "{log_path}" 2>&1')
+            wrapper = work / "run.bat"
+            wrapper.write_text("\r\n".join(lines))
+            ps = f"Start-Process -FilePath cmd -ArgumentList '/c \"{wrapper}\"' -Verb RunAs -WindowStyle Hidden -Wait"
+            result = subprocess.run(
+                ["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True, timeout=120
+            )
+            if result.returncode != 0:
+                return False, "Cancelled or failed to start.", []
+            # No reliable PID on Windows for start /B children — return
+            # sentinels tagged with the script name for stop() to kill by name.
+            for name in script_names:
+                p = ElevatedProcess("win32")
+                p.script_name = name  # type: ignore[attr-defined]
+                procs.append(p)
+            return True, "Started (admin approved).", procs
+
+        # Linux: one pkexec bash -c that runs all jobs.
+        parts = []
+        for job_id, command, cwd, log_path in jobs:
+            for tok in shlex.split(command):
+                if tok.endswith(".py") and Path(tok).exists():
+                    parts.append(f"pkill -f {shlex.quote(tok)} 2>/dev/null || true")
+                    break
+            parts.append(
+                f"cd {shlex.quote(str(cwd))} && ( {command} ) "
+                f"> {shlex.quote(str(log_path))} 2>&1 < /dev/null & "
+                f'echo "{job_id}=$!"'
+            )
+        shell_cmd = "; ".join(parts)
+        for elevator in ("pkexec", "kdesudo", "gksudo"):
+            exe = shutil.which(elevator)
+            if not exe:
+                continue
+            result = subprocess.run([exe, "bash", "-c", shell_cmd], capture_output=True, text=True, timeout=120)
+            if result.returncode != 0:
+                return False, "Cancelled or failed to start.", []
+            pids = {}
+            for line in result.stdout.splitlines():
+                if "=" in line:
+                    k, v = line.split("=", 1)
+                    if v.strip().isdigit():
+                        pids[k.strip()] = int(v.strip())
+            for job_id, _cmd, _cwd, _log in jobs:
+                if job_id in pids:
+                    procs.append(ElevatedProcess("linux", pid=pids[job_id]))
+            return True, "Started (admin approved).", procs
+        return False, "No GUI privilege prompt found (install polkit).", []
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return False, str(e), []
+
+
 def launch_autoloader(
     script_path: Path,
     *,
@@ -761,6 +904,24 @@ def launch_autoloader(
     """
     if not script_path.exists():
         return False, f"Script not found: {script_path}", None
+    command, log_path = build_autoloader_command(
+        script_path, target=target, http_port=http_port, verbose=verbose, no_dns=no_dns
+    )
+    return run_elevated_background(command, script_path.parent, "PS5 WebKit Autoloader", log_path)
+
+
+def build_autoloader_command(
+    script_path: Path,
+    *,
+    target: str = AUTOLOADER_DEFAULT_TARGET,
+    http_port: int | None = None,
+    verbose: bool = False,
+    no_dns: bool = False,
+) -> tuple[str, Path]:
+    """Return ``(command, log_path)`` for the autoloader, without launching it.
+    Callers pair this with :func:`run_elevated_batch` to batch it with other
+    privileged jobs behind one admin prompt.
+    """
     python = "python3" if sys.platform != "win32" else (shutil.which("python") or shutil.which("py") or "python")
     args = [f"--target {shlex.quote(target)}"]
     if http_port:
@@ -771,7 +932,7 @@ def launch_autoloader(
         args.append("--no-dns")
     command = f"{python} {shlex.quote(str(script_path))} {' '.join(args)}"
     log_path = script_path.parent / "autoloader.log"
-    return run_elevated_background(command, script_path.parent, "PS5 WebKit Autoloader", log_path)
+    return command, log_path
 
 
 # ==================================================== Local DNS spoofing
@@ -818,10 +979,39 @@ def launch_local_dns(
         return False, "Add at least one enabled domain -> IP record first.", None
     records_path.write_text(json.dumps(enabled, indent=2), encoding="utf-8")
 
+    command, log_path = build_local_dns_command(records, work_dir, port=port, upstream=upstream)
+    if command is None:
+        return False, log_path, None  # log_path holds the error msg here
+    return run_elevated_background(command, script.parent, "Local DNS", log_path)
+
+
+def build_local_dns_command(
+    records: list[dict],
+    work_dir: Path,
+    *,
+    port: int = 53,
+    upstream: str | None = None,
+) -> tuple[str | None, Path]:
+    """Return ``(command, log_path)`` for the DNS responder, without launching.
+
+    On error returns ``(None, Path(error_message))`` — the caller checks
+    ``command is None`` and treats ``str(log_path)`` as the reason. Callers
+    pair this with :func:`run_elevated_batch` to batch it with other jobs.
+    """
+    script = local_dns_script()
+    if not script.exists():
+        return None, Path(f"Script not found: {script}")
+    work_dir = Path(work_dir)
+    work_dir.mkdir(parents=True, exist_ok=True)
+    records_path = work_dir / "dns_records.json"
+    enabled = [r for r in records if r.get("enabled", True) and r.get("domain") and r.get("ip")]
+    if not enabled:
+        return None, Path("Add at least one enabled domain -> IP record first.")
+    records_path.write_text(json.dumps(enabled, indent=2), encoding="utf-8")
     python = "python3" if sys.platform != "win32" else (shutil.which("python") or shutil.which("py") or "python")
     args = [f"--records {shlex.quote(str(records_path))}", f"--port {int(port)}"]
     if upstream:
         args.append(f"--upstream {shlex.quote(upstream)}")
     command = f"{python} {shlex.quote(str(script))} {' '.join(args)}"
     log_path = work_dir / "dns.log"
-    return run_elevated_background(command, script.parent, "Local DNS", log_path)
+    return command, log_path
