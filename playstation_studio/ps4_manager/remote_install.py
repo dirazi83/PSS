@@ -27,9 +27,9 @@ from PySide6.QtCore import QThread, Signal
 
 from .pkg_parser import convert_bytes
 
-PS4_API_PORT = 12800       # PS4 Remote PKG Installer
-DPI_V2_PORT = 12800        # etaHEN DPI v2 web server (POST /upload)
-DPI_V1_PORT = 9090         # etaHEN DPI v1 JSON-over-TCP
+PS4_API_PORT = 12800  # PS4 Remote PKG Installer
+DPI_V2_PORT = 12800  # etaHEN DPI v2 web server (POST /upload)
+DPI_V1_PORT = 9090  # etaHEN DPI v1 JSON-over-TCP
 
 # Install methods, surfaced in the UI.
 METHOD_PS4_RPI = "ps4_rpi"
@@ -83,7 +83,10 @@ class _PkgHttpHandler(SimpleHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
     def log_message(self, *args) -> None:
-        pass
+        owner = getattr(self.server, "owner", None)
+        request_logged = getattr(owner, "request_logged", None)
+        if request_logged is not None:
+            request_logged.emit(f"{self.address_string()} {args[0] % args[1:]}")
 
     def end_headers(self) -> None:
         # advertise range support on every response
@@ -149,7 +152,7 @@ class _PkgHttpHandler(SimpleHTTPRequestHandler):
             partial = True
             first, _, last = rng[6:].partition("-")
             try:
-                if first == "":                 # suffix form: bytes=-N
+                if first == "":  # suffix form: bytes=-N
                     start = max(0, size - int(last))
                     end = size - 1
                 else:
@@ -201,11 +204,12 @@ class _PkgHttpHandler(SimpleHTTPRequestHandler):
 class FolderHttpServer(QThread):
     """Serve a directory over HTTP so the console can pull packages from it."""
 
-    started_ok = Signal(int)            # port
+    started_ok = Signal(int)  # port
     failed = Signal(str)
     # byte counts can exceed 2 GB → use 64-bit (qlonglong), not Qt int (32-bit)
     progress = Signal(str, "qlonglong", "qlonglong")  # rel_path, sent, total
-    completed = Signal(str)             # rel_path
+    completed = Signal(str)  # rel_path
+    request_logged = Signal(str)  # one line per HTTP request, for UI logs
 
     def __init__(self, directory: str, port: int, parent=None) -> None:
         super().__init__(parent)
@@ -250,7 +254,7 @@ class FolderHttpServer(QThread):
         except OSError as e:
             self.failed.emit(f"Cannot bind port {self.port}: {e}")
             return
-        self._httpd.owner = self          # handlers report bytes back to us
+        self._httpd.owner = self  # handlers report bytes back to us
         self.started_ok.emit(self.port)
         self._httpd.serve_forever()
 
@@ -271,10 +275,11 @@ class ExploitHost(FolderHttpServer):
 class TestConnectivity(QThread):
     """Check that the PS4 is reachable and that our HTTP server answers."""
 
-    result = Signal(dict)           # {'ps4': bool, 'http': bool}
+    result = Signal(dict)  # {'ps4': bool, 'http': bool}
 
-    def __init__(self, server_ip: str, server_port: int, ps4_ip: str,
-                 ps4_port: int = PS4_API_PORT, parent=None) -> None:
+    def __init__(
+        self, server_ip: str, server_port: int, ps4_ip: str, ps4_port: int = PS4_API_PORT, parent=None
+    ) -> None:
         super().__init__(parent)
         self.server_ip = server_ip
         self.server_port = int(server_port)
@@ -290,8 +295,7 @@ class TestConnectivity(QThread):
         except OSError:
             status["ps4"] = False
         try:
-            urllib.request.urlopen(
-                f"http://{self.server_ip}:{self.server_port}", timeout=4)
+            urllib.request.urlopen(f"http://{self.server_ip}:{self.server_port}", timeout=4)
             status["http"] = True
         except (urllib.error.URLError, OSError):
             status["http"] = False
@@ -302,7 +306,7 @@ class RemoteInstaller(QThread):
     """Send packages to the Remote PKG Installer and track progress."""
 
     log = Signal(str)
-    progress = Signal(int, str, int)   # row index, time-remaining text, percent
+    progress = Signal(int, str, int)  # row index, time-remaining text, percent
     finished_all = Signal()
 
     # Pause between packages so the console can finish committing the previous
@@ -310,13 +314,20 @@ class RemoteInstaller(QThread):
     # makes the PS4's Remote PKG Installer crash; one-at-a-time avoids it.
     _SETTLE_SECONDS = 4
 
-    def __init__(self, server_ip: str, paths: list[str], ps4_ip: str,
-                 server_port: int, served_root: str,
-                 method: str = METHOD_PS4_RPI, parent=None) -> None:
+    def __init__(
+        self,
+        server_ip: str,
+        paths: list[str],
+        ps4_ip: str,
+        server_port: int,
+        served_root: str,
+        method: str = METHOD_PS4_RPI,
+        parent=None,
+    ) -> None:
         super().__init__(parent)
         self.server_ip = server_ip
         self.paths = paths
-        self.ps4_ip = ps4_ip            # the console IP (PS4 or PS5)
+        self.ps4_ip = ps4_ip  # the console IP (PS4 or PS5)
         self.server_port = int(server_port)
         self.served_root = served_root
         self.method = method
@@ -343,8 +354,7 @@ class RemoteInstaller(QThread):
     def run(self) -> None:
         label = dict(INSTALL_METHODS).get(self.method, self.method)
         total = len(self.paths)
-        self.log.emit(f"Starting remote install via {label} — {total} package(s), "
-                      "one at a time…")
+        self.log.emit(f"Starting remote install via {label} — {total} package(s), one at a time…")
         for index, pkg_path in enumerate(self.paths):
             if self._cancel:
                 self.log.emit("Install cancelled.")
@@ -388,8 +398,7 @@ class RemoteInstaller(QThread):
     def _post(self, endpoint: str, payload: dict) -> dict:
         url = f"http://{self.ps4_ip}:{PS4_API_PORT}/api/{endpoint}"
         data = json.dumps(payload).encode("utf-8")
-        req = urllib.request.Request(
-            url, data, headers={"Content-Type": "application/json"})
+        req = urllib.request.Request(url, data, headers={"Content-Type": "application/json"})
         try:
             resp = urllib.request.urlopen(req, timeout=15)
             return self._parse_rpi(resp.read().decode("utf-8"))
@@ -402,10 +411,10 @@ class RemoteInstaller(QThread):
     # console behaviour with flatz' installer.
     _RPI_ERRORS = {
         0x80990015: "It's already installed on the PS4 — delete the existing "
-                    "copy to reinstall the base game, or just install the "
-                    "update / DLC on top.",
+        "copy to reinstall the base game, or just install the "
+        "update / DLC on top.",
         0x80990004: "Its base game/app isn't installed yet — install the base "
-                    "package first (this looks like an update or DLC).",
+        "package first (this looks like an update or DLC).",
     }
 
     def _explain_code(self, code) -> str:
@@ -420,9 +429,11 @@ class RemoteInstaller(QThread):
         if explain:
             self.log.emit(f"   ↳ {explain}")
         else:
-            self.log.emit("   ↳ Check: PS4 free space, that the package matches "
-                          "your console's firmware, and that the HTTP server "
-                          "stays running for the whole download.")
+            self.log.emit(
+                "   ↳ Check: PS4 free space, that the package matches "
+                "your console's firmware, and that the HTTP server "
+                "stays running for the whole download."
+            )
 
     def _install_ps4_rpi(self, index: int, url: str, name: str) -> None:
         try:
@@ -498,9 +509,7 @@ class RemoteInstaller(QThread):
         # etaHEN can also receive content_id/content_name to label the install
         fields = {"url": url}
         body = urllib.parse.urlencode(fields).encode("utf-8")
-        req = urllib.request.Request(
-            endpoint, body,
-            headers={"Content-Type": "application/x-www-form-urlencoded"})
+        req = urllib.request.Request(endpoint, body, headers={"Content-Type": "application/x-www-form-urlencoded"})
         self.progress.emit(index, "Requesting…", 0)
         try:
             resp = urllib.request.urlopen(req, timeout=30)

@@ -83,42 +83,35 @@ Batch-compress PS5 game dumps into mountable images — powered by **MkPFS 0.0.9
   **history** of past jobs, configurable **CPU cores**, **temp-folder** policy, low-memory
   mode, and disk-space pre-flight checks.
 
-### 🌐 Exploit Host — one PS4 + PS5 self-host
-A single local host that serves both consoles, so the console browser loads exploits from
-*your* PC instead of a live site. **Works offline from first launch** — the content ships
-inside the app, no download required.
+### 🌐 Exploit Host — DNS spoofing + self-host, in one tab
+DNS spoofing and the local self-host used to be two tabs; now one **Start DNS + Exploit
+Host** button runs both, coupled, so every domain you enable actually resolves to something.
+**Works offline from first launch** — the content ships inside the app, no download required.
 
+- **One button, fully coupled** — Start auto-detects this PC's **LAN IP**, stamps every
+  enabled domain in the table with it, pre-flight-checks the HTTP port (a clear error if
+  something else is already using it), starts the file server, then the DNS responder, and
+  verifies the DNS bind actually succeeded — not just "we tried."
+- **Status at a glance** — live pills for **DNS Server**, **Exploit Host**, **Local IP**,
+  **DNS Port**, **HTTP Port**, and how many domains are active.
+- **One domain table, always redirects here** — add/remove/enable PlayStation domains;
+  there's no per-row IP to manage since every enabled one always resolves to this PC while
+  running. One click adds **21 known PlayStation hosts** (telemetry, updates, and the
+  manuals domain jailbreak setups target).
+- **Combined log** — DNS responses and HTTP requests appear together in the same view.
+- **No terminal, ever** — DNS starts via the OS's own elevation prompt (macOS password/Touch
+  ID, Windows UAC, Linux polkit); the app never sees your password.
 - **Bundled, not downloaded** — PS4 (karo) + PS5 (slopkit) content ships inside the app.
   **Download & Install** only lights up when a background check finds a genuinely newer
-  `self-host.zip` on GitHub; otherwise it stays off and the shipped copy is used as-is.
-- **Straight to the host, no menu** — the console picks PS4 or PS5 on the landing page and
-  lands directly on its exploit site:
-  - **PS4** → `karo218.ir`
-  - **PS5** → `slopkit` (jordyidk)
-- **Glassmorphism reskin, every page** — every mirrored page (not just the front page —
-  firmware variants, sender pages, everything a site links to) gets a frosted-glass,
-  blurred-gradient look applied as a pure CSS overlay. The original markup/scripts/links
-  (and each project's own credits) are untouched, so nothing about the exploit itself can
-  break; styling degrades gracefully on the older WebKit in the PS4/PS5 browsers.
+  `self-host.zip` on GitHub.
+- **Glassmorphism reskin, every page** — every mirrored page (firmware variants, sender
+  pages, everything a site links to, not just the front page) gets a frosted-glass look via
+  a pure CSS overlay; markup/scripts/credits are untouched.
 - **Rebuild from sites** — advanced: mirrors the PS4 + PS5 sources live and zips a fresh
   `self-host.zip` to upload once (needs internet; nothing copyrighted ships in the repo).
-- **Local server** — Start / Stop / Open with the **LAN URL** shown for the console.
-
-### 🛡️ DNS Spoofer
-Pi-hole-style local DNS records, plus the PS5 WebKit Autoloader — both start with a native
-OS admin prompt, no terminal window.
-
-- **Local DNS Records** — a domain → IP table (add/remove rows, optional upstream resolver
-  to forward everything else instead of blocking it). One click adds **20 known PlayStation
-  telemetry/update hosts**, mapped to a blackhole IP so a console can't phone home.
-- **Start Local DNS also starts Exploit Host** — one button hosts both the spoofing and the
-  actual content, instead of juggling two tabs.
 - **PS5 WebKit Autoloader** — the [ps5-webkit-autoloader](https://github.com/itsPLK/ps5-webkit-autoloader)
-  host script ships bundled (works fully offline); **Run Autoloader** starts it with your
-  target domain and optional test port.
-- **No terminal, ever** — both start via the OS's own elevation prompt (macOS password/Touch
-  ID, Windows UAC, Linux polkit). The app never sees your password; Start/Stop and an
-  **Open Log** button live right in the tab since there's no terminal to watch output in.
+  host script ships bundled (works fully offline) as a separate, standalone launcher lower
+  on the same tab — it's its own DNS+HTTPS mechanism, independent of the main Start/Stop.
 
 ### ➤ Payload Sender
 - Send **ELF / BIN / JAR** payloads to a console over TCP (e.g. etaHEN, GoldHEN).
@@ -219,9 +212,11 @@ GPLv3. See the dependencies' own licenses for their terms.
 ## Changelog
 
 ### v1.0.7
-- **New DNS Spoofer tab** — Pi-hole-style local DNS records (domain → IP, optional upstream
-  forwarding) with a one-click PlayStation telemetry block-list preset. **Start Local DNS**
-  now also auto-starts Exploit Host, so one button hosts both the spoofing and the content.
+- **DNS spoofing + self-host merged into one Exploit Host tab** — a single **Start DNS +
+  Exploit Host** button auto-detects the LAN IP, maps every enabled domain to it, pre-flight
+  checks the HTTP port, and verifies the DNS bind actually succeeded. Live status pills
+  (DNS/Host/IP/ports/domain count) and a combined DNS+HTTP log replace the old two-tab,
+  two-button setup. One click adds 21 known PlayStation hosts to the domain table.
 - **Native admin prompt, no terminal** — Local DNS and the PS5 WebKit Autoloader start via
   the OS's own elevation dialog (macOS password/Touch ID, Windows UAC, Linux polkit) with
   real Start/Stop in the app, instead of opening a Terminal window.

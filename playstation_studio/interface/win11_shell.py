@@ -23,8 +23,7 @@ from PySide6.QtWidgets import (
 
 from ..ftp_client.ftp_tab import FtpClientTab
 from ..payload_sender.sender_tab import PayloadSenderTab
-from ..ps4_manager.dns_spoof_tab import DnsSpoofTab
-from ..ps4_manager.exploit_search_tab import ExploitSearchTab
+from ..ps4_manager.exploit_dns_tab import ExploitHostTab
 from ..ps4_manager.library_tab import Ps4LibraryTab
 from ..ps4_manager.pkg_renamer_tab import PkgRenamerTab
 from ..ps5_compressor.compressor_tab import Ps5CompressTab
@@ -36,12 +35,11 @@ from .help_actions import HelpActionsMixin
 # vector icon in shared.icons (never a font glyph — see that module for why).
 NAV_ITEMS = [
     ("ps4", "package", "PKG Manager", "Manage PS4 packages"),
-    ("exploit", "globe", "Exploit Host", "Host PS4 exploits locally"),
+    ("exploit", "globe", "Exploit Host", "DNS spoofing + local self-host, combined"),
     ("renamer", "pencil", "PKG Renamer", "Rename PS4 PKG files"),
     ("ps5", "server", "PS5 Compressor", "Compress PS5 images"),
     ("payload", "rocket", "Payloads", "Send payloads to console"),
     ("ftp", "folder", "FTP Client", "Connect via FTP"),
-    ("dns", "shield", "DNS Spoofer", "Local DNS records + PS5 WebKit Autoloader"),
 ]
 
 
@@ -199,7 +197,7 @@ class Win11MainWindow(HelpActionsMixin, QMainWindow):
         self._stack = QStackedWidget()
         self.ps4_tab = Ps4LibraryTab()
         self._stack.addWidget(self.ps4_tab)
-        self.exploit_tab = ExploitSearchTab()
+        self.exploit_tab = ExploitHostTab()
         self._stack.addWidget(self.exploit_tab)
         self.renamer_tab = PkgRenamerTab()
         self._stack.addWidget(self.renamer_tab)
@@ -209,8 +207,6 @@ class Win11MainWindow(HelpActionsMixin, QMainWindow):
         self._stack.addWidget(self.payload_tab)
         self.ftp_tab = FtpClientTab()
         self._stack.addWidget(self.ftp_tab)
-        self.dns_tab = DnsSpoofTab()
-        self._stack.addWidget(self.dns_tab)
         self._page_index = {
             "ps4": 0,
             "exploit": 1,
@@ -218,7 +214,6 @@ class Win11MainWindow(HelpActionsMixin, QMainWindow):
             "ps5": 3,
             "payload": 4,
             "ftp": 5,
-            "dns": 6,
         }
         clay.addWidget(self._stack, stretch=1)
         root.addWidget(content, stretch=1)
@@ -292,5 +287,4 @@ class Win11MainWindow(HelpActionsMixin, QMainWindow):
         self.renamer_tab.shutdown()
         self.ps5_tab.shutdown()
         self.ftp_tab.shutdown()
-        self.dns_tab.shutdown()
         super().closeEvent(event)

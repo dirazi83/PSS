@@ -100,18 +100,23 @@ wheel (`packages = ["mkpfs"]`) and is built/released separately (see
   - `library_tab.py` — PKG library UI (scan, tag, queue, remote install)
   - `remote_install.py` — `FolderHttpServer`/`ExploitHost` (serves a folder
     over HTTP to the console) + PS4/PS5 remote-install protocols
-  - `exploit_search_tab.py` — Exploit Host tab UI. The self-host content
-    (PS4 karo + PS5 slopkit) ships **inside the app** (`selfhost/`, below) so
-    Start works with zero setup; `_autodetect_installed()` prefers a
-    downloaded/rebuilt copy in `~/.playstation_studio/host/selfhost/site`
-    over the bundled fallback. `BundleUpdateChecker` runs on tab open and
-    only enables **Download & Install** when GitHub actually has a newer
-    `self-host.zip` — never shows it otherwise.
-  - `dns_spoof_tab.py` — DNS Spoofer tab: a Pi-hole-style local DNS records
-    table (domain → IP, optional upstream forwarding) plus the PS5 WebKit
-    Autoloader launcher. **Start Local DNS also auto-starts the Exploit Host
-    file server** (`_start_exploit_host()`, unprivileged, port 8080) against
-    `_selfhost_dir()` — one button instead of juggling two tabs.
+  - `exploit_dns_tab.py` — **Exploit Host** tab: DNS spoofing + the local
+    self-host, merged into one coupled flow (`ExploitHostTab`). **Start DNS
+    + Exploit Host** does both at once — `_start_all()` auto-detects the LAN
+    IP, stamps every enabled domain in the table with it, pre-flight-checks
+    the HTTP port (`_tcp_port_free()`) before touching anything, starts the
+    in-process `ExploitHost` file server, then the elevated DNS responder,
+    and polls the DNS log shortly after (`_verify_dns_started()`) to surface
+    a bind failure instead of silently doing nothing. Status pills (DNS /
+    Host / IP / ports / active domain count) and a combined log (DNS tail +
+    `ExploitHost.request_logged`) live on the same page — `_stop_all()`
+    reverses everything. The self-host content ships **inside the app**
+    (`selfhost/`, below); `_selfhost_dir()` prefers a downloaded/rebuilt copy
+    in `~/.playstation_studio/host/selfhost/site` over the bundled fallback,
+    and `BundleUpdateChecker` only enables **Download & Install** when
+    GitHub actually has a newer `self-host.zip`. The PS5 WebKit Autoloader
+    stays lower on the same tab as a separate, standalone launcher (it's its
+    own DNS+HTTPS mechanism, not part of the coupled Start/Stop).
   - `host_hub.py` — builds the self-host bundle: mirrors karo (PS4) and
     slopkit-jordyidk (PS5) with a glassmorphism CSS reskin injected via
     `_inject_css_all()` (applied to **every** crawled page under a site, not
@@ -128,7 +133,7 @@ wheel (`packages = ["mkpfs"]`) and is built/released separately (see
     `BundleBuilder`'s crawl/inject steps against this path directly, then
     bump `SELFHOST_BUNDLE_VERSION` in `host_hub.py`.
   - `autoloader/` — bundled `webkit-autoloader-host_v0.3.0.py`, the only copy
-    used (no download/update path — see `dns_spoof_tab.py`).
+    used (no download/update path — see `exploit_dns_tab.py`).
   - `dns_tools/local_dns_server.py` — the standalone, dependency-free DNS
     responder `launch_local_dns()` runs elevated; answers A queries from a
     JSON records file, NXDOMAINs (or forwards to `--upstream`) everything
