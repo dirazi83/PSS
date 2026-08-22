@@ -36,6 +36,7 @@ Nothing copyrighted is bundled in the repo; mirrors are fetched at run time.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 import shlex
@@ -694,6 +695,52 @@ class ElevatedProcess:
             pass
 
 
+def _safe_kill_stale(script_path: str) -> str:
+    """Return a shell snippet that kills stale Python copies of *script_path*.
+
+    Match candidates by the script *basename* so a stale process started from
+    a different copy of the same script (bundled vs source tree) is still
+    reclaimed, then validate the executable name through ``ps ucomm``. Unlike
+    the full argument list, ``ucomm`` cannot contain the osascript wrapper's
+    embedded shell command, so the wrapper always survives.
+    """
+    name = shlex.quote(Path(script_path).name)
+    return (
+        f"for _pid in $(pgrep -f {name} 2>/dev/null); do "
+        f'_comm="$(ps -p "$_pid" -o ucomm= 2>/dev/null)"; '
+        f'case "$_comm" in [Pp]ython*) kill -9 "$_pid" 2>/dev/null ;; esac; '
+        f"done; sleep 1; true"
+    )
+
+
+def _free_udp_port(port: int) -> str:
+    """Return a shell snippet that terminates remaining UDP port holders.
+
+    Runs as root inside the elevated batch, so ``lsof`` can finally see
+    root-owned sockets that an unprivileged probe reports as absent.
+    """
+    return (
+        "if command -v lsof >/dev/null 2>&1; then "
+        f"_pids=$(lsof -tiUDP:{port} 2>/dev/null); "
+        'test -z "$_pids" || kill -9 $_pids 2>/dev/null; '
+        "elif command -v fuser >/dev/null 2>&1; then "
+        f"fuser -k {port}/udp 2>/dev/null; "
+        "fi; sleep 1; true"
+    )
+
+
+def _extract_udp_ports(jobs: list[tuple[str, str, Path, Path]]) -> set[int]:
+    """Parse ``--port <N>`` from every job command and return the set of UDP ports."""
+    ports: set[int] = set()
+    for _jid, command, _cwd, _log in jobs:
+        tokens = shlex.split(command)
+        for i, tok in enumerate(tokens):
+            if tok == "--port" and i + 1 < len(tokens):
+                with contextlib.suppress(ValueError):
+                    ports.add(int(tokens[i + 1]))
+    return ports
+
+
 def run_elevated_background(
     command: str, cwd: Path, label: str, log_path: Path
 ) -> tuple[bool, str, ElevatedProcess | None]:
@@ -717,9 +764,12 @@ def run_elevated_background(
             )
             if result.returncode != 0:
                 err = result.stderr.strip()
-                if "-128" in err or "User canceled" in err:
+                out = result.stdout.strip()
+                combined = out or err
+                if "-128" in combined or "User canceled" in combined:
                     return False, "Cancelled.", None
-                return False, err or f"Failed to start {label}.", None
+                detail = combined or f"osascript exited with code {result.returncode}"
+                return False, f"Failed to start {label}: {detail}", None
             try:
                 pid = int(result.stdout.strip())
             except ValueError:
@@ -778,20 +828,34 @@ def run_elevated_batch(
     procs: list[ElevatedProcess] = []
     try:
         if sys.platform == "darwin":
-            # Build one shell script that kills stale copies, starts each job
-            # detached, and prints "<id>=<pid>" lines we parse back out.
+            # Build one shell script that reclaims any occupied UDP ports,
+            # kills stale copies, starts each job detached, and prints
+            # "<id>=<pid>" lines we parse back out.
             parts: list[str] = []
+            job_parts: list[str] = []
+            # Detach each job so ``security_authtrampoline`` (the macOS
+            # admin-privilege wrapper) does not wait for our long-running
+            # children — otherwise ``do shell script`` blocks until the
+            # 120 s subprocess timeout even though jobs are backgrounded.
+            # ``nohup`` closes the controlling terminal, ``&`` backgrounds,
+            # ``disown`` removes the job from the shell's job table, and
+            # the explicit ``</dev/null`` + log redirection release stdio
+            # FDs so the trampoline can reap and exit.
             for job_id, command, cwd, log_path in jobs:
-                # Kill any stale copy of the exact same script (path match).
                 for tok in shlex.split(command):
                     if tok.endswith(".py") and Path(tok).exists():
-                        parts.append(f"pkill -f {shlex.quote(tok)} 2>/dev/null || true")
+                        parts.append(_safe_kill_stale(tok))
                         break
-                parts.append(
-                    f"cd {shlex.quote(str(cwd))} && ( {command} ) "
+                job_parts.append(
+                    f"cd {shlex.quote(str(cwd))} && "
+                    f"nohup {command} "
                     f"> {shlex.quote(str(log_path))} 2>&1 < /dev/null & "
-                    f'echo "{job_id}=$!"'
+                    f"_pid=$!; disown $_pid 2>/dev/null || true; "
+                    f'echo "{job_id}=$_pid"'
                 )
+            for p in sorted(_extract_udp_ports(jobs)):
+                parts.append(_free_udp_port(p))
+            parts.extend(job_parts)
             inner = "; ".join(parts)
             escaped = inner.replace("\\", "\\\\").replace('"', '\\"')
             result = subprocess.run(
@@ -802,9 +866,12 @@ def run_elevated_batch(
             )
             if result.returncode != 0:
                 err = result.stderr.strip()
-                if "-128" in err or "User canceled" in err:
+                out = result.stdout.strip()
+                combined = out or err
+                if "-128" in combined or "User canceled" in combined:
                     return False, "Cancelled.", []
-                return False, err or "Failed to start elevated jobs.", []
+                detail = combined or f"osascript exited with code {result.returncode}"
+                return False, f"Failed to start elevated jobs: {detail}", []
             pids: dict[str, int] = {}
             for line in result.stdout.splitlines():
                 if "=" in line:
@@ -852,16 +919,20 @@ def run_elevated_batch(
 
         # Linux: one pkexec bash -c that runs all jobs.
         parts = []
+        job_parts = []
         for job_id, command, cwd, log_path in jobs:
             for tok in shlex.split(command):
                 if tok.endswith(".py") and Path(tok).exists():
-                    parts.append(f"pkill -f {shlex.quote(tok)} 2>/dev/null || true")
+                    parts.append(_safe_kill_stale(tok))
                     break
-            parts.append(
+            job_parts.append(
                 f"cd {shlex.quote(str(cwd))} && ( {command} ) "
                 f"> {shlex.quote(str(log_path))} 2>&1 < /dev/null & "
                 f'echo "{job_id}=$!"'
             )
+        for p in sorted(_extract_udp_ports(jobs)):
+            parts.append(_free_udp_port(p))
+        parts.extend(job_parts)
         shell_cmd = "; ".join(parts)
         for elevator in ("pkexec", "kdesudo", "gksudo"):
             exe = shutil.which(elevator)
@@ -910,6 +981,23 @@ def launch_autoloader(
     return run_elevated_background(command, script_path.parent, "PS5 WebKit Autoloader", log_path)
 
 
+def _elevated_python() -> str:
+    """Return the best Python interpreter path for elevated (root) contexts.
+
+    On macOS ``do shell script with administrator privileges`` runs as root
+    with a minimal PATH (``/usr/bin:/bin:/usr/sbin:/sbin``), so a bare
+    ``python3`` might not be found if it lives under Homebrew or pyenv.
+    Resolve to an absolute path so the elevated command always works.
+    """
+    if sys.platform == "win32":
+        return shutil.which("python") or shutil.which("py") or "python"
+    for name in ("python3", "python"):
+        full = shutil.which(name)
+        if full:
+            return full
+    return "python3"
+
+
 def build_autoloader_command(
     script_path: Path,
     *,
@@ -922,7 +1010,7 @@ def build_autoloader_command(
     Callers pair this with :func:`run_elevated_batch` to batch it with other
     privileged jobs behind one admin prompt.
     """
-    python = "python3" if sys.platform != "win32" else (shutil.which("python") or shutil.which("py") or "python")
+    python = _elevated_python()
     args = [f"--target {shlex.quote(target)}"]
     if http_port:
         args.append(f"--http-port {int(http_port)}")
@@ -1008,7 +1096,7 @@ def build_local_dns_command(
     if not enabled:
         return None, Path("Add at least one enabled domain -> IP record first.")
     records_path.write_text(json.dumps(enabled, indent=2), encoding="utf-8")
-    python = "python3" if sys.platform != "win32" else (shutil.which("python") or shutil.which("py") or "python")
+    python = _elevated_python()
     args = [f"--records {shlex.quote(str(records_path))}", f"--port {int(port)}"]
     if upstream:
         args.append(f"--upstream {shlex.quote(upstream)}")

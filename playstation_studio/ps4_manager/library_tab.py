@@ -148,14 +148,8 @@ class Ps4LibraryTab(QWidget):
         self.search.setPlaceholderText("🔍  Filter the current list…")
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self._apply_filter)
-        self.btn_rename = QPushButton("Rename…")
-        self.btn_rename.clicked.connect(self.on_rename)
-        self.btn_export = QPushButton("Export Excel")
-        self.btn_export.clicked.connect(self.on_export)
         bar2.addWidget(self.cb_all)
         bar2.addWidget(self.search, stretch=1)
-        bar2.addWidget(self.btn_rename)
-        bar2.addWidget(self.btn_export)
         col.addLayout(bar2)
 
         # category sub-tabs

@@ -20,10 +20,14 @@ this PC's IP to use it; press Ctrl+C here to stop.
 from __future__ import annotations
 
 import argparse
+import errno
 import json
+import os
 import socket
 import struct
+import subprocess
 import sys
+import time
 
 DEFAULT_PORT = 53
 DEFAULT_TTL = 60
@@ -99,11 +103,84 @@ def _forward(query: bytes, upstream: str) -> bytes | None:
         return None
 
 
+def _candidate_stale_pids(port: int) -> set[int]:
+    """Return PIDs that may be stale DNS/autoloader holders of *port*.
+
+    ``lsof -tiUDP:<port>`` only reports sockets the caller may inspect, so an
+    unprivileged probe cannot see a root-owned squatter. ``pgrep -f`` lists
+    every process regardless of owner, so use it as the primary source and
+    treat ``lsof`` output as a supplement.
+    """
+    pids: set[int] = set()
+    for cmd in (
+        ["pgrep", "-f", "local_dns_server.py"],
+        ["pgrep", "-f", "webkit-autoloader-host"],
+        ["lsof", f"-tiUDP:{port}"],
+    ):
+        try:
+            result = subprocess.run(cmd, capture_output=True, check=False, text=True, timeout=5)
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        for line in result.stdout.splitlines():
+            try:
+                pids.add(int(line.strip()))
+            except ValueError:
+                continue
+    return pids
+
+
+def _reclaim_stale_dns_processes(port: int) -> bool:
+    """Terminate stale local DNS processes currently holding UDP *port*."""
+    current_pid = os.getpid()
+    reclaimed = False
+
+    for pid in _candidate_stale_pids(port):
+        if pid == current_pid:
+            continue
+        try:
+            args = subprocess.run(
+                ["ps", "-ww", "-p", str(pid), "-o", "args="],
+                capture_output=True,
+                check=False,
+                text=True,
+                timeout=5,
+            ).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        if "local_dns_server.py" not in args and "webkit-autoloader-host" not in args:
+            continue
+        try:
+            os.kill(pid, 15)
+            reclaimed = True
+        except OSError:
+            pass
+
+    if reclaimed:
+        time.sleep(1)
+    return reclaimed
+
+
+def _bind_udp_socket(port: int) -> socket.socket:
+    """Bind a UDP socket, reclaiming stale local DNS/autoloader holders once."""
+    for attempt in range(2):
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            sock.bind(("0.0.0.0", port))
+            return sock
+        except PermissionError:
+            sock.close()
+            raise
+        except OSError as e:
+            sock.close()
+            if e.errno != errno.EADDRINUSE or attempt == 1 or not _reclaim_stale_dns_processes(port):
+                raise
+    raise OSError(errno.EADDRINUSE, "Address already in use")
+
+
 def serve(records: dict[str, str], port: int, ttl: int, upstream: str | None) -> None:
-    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     try:
-        sock.bind(("0.0.0.0", port))
+        sock = _bind_udp_socket(port)
     except PermissionError:
         print(f"[-] Permission denied binding UDP {port}.")
         print("    Run with sudo (macOS/Linux) or as Administrator (Windows).")
