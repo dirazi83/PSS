@@ -15,6 +15,13 @@ datas = [
     (f"{PKG}/assets/icons", f"{PKG}/assets/icons"),
     (f"{PKG}/assets/svg", f"{PKG}/assets/svg"),
     (f"{PKG}/ps4_manager/exploit_host", f"{PKG}/ps4_manager/exploit_host"),
+    # Standalone Python scripts launched by the elevated batch. Without these
+    # the .app / .exe cannot start the local DNS responder or the PS5 WebKit
+    # autoloader (they are executed by path, not imported as modules).
+    (f"{PKG}/ps4_manager/dns_tools", f"{PKG}/ps4_manager/dns_tools"),
+    (f"{PKG}/ps4_manager/autoloader", f"{PKG}/ps4_manager/autoloader"),
+    # Bundled offline self-host mirrors served by the internal HTTP server.
+    (f"{PKG}/ps4_manager/selfhost", f"{PKG}/ps4_manager/selfhost"),
     ("README.md", "."),
 ]
 datas += collect_data_files("mkpfs")          # the PS5 engine's data files
