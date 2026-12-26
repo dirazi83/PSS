@@ -1,0 +1,6 @@
+<Project>
+  <!-- Adds the SHA3-256 fallback to the fetched library without editing it. -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'LibProsperoPkg'">
+    <Compile Include="$(MSBuildThisFileDirectory)Sha3Fallback.cs" />
+  </ItemGroup>
+</Project>

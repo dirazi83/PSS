@@ -34,3 +34,10 @@ Thumbs.db
 
 # graphify knowledge-graph output (generated)
 graphify-out/
+
+# Rust / web build output
+target/
+node_modules/
+engine/.work/
+engine/dist/
+src-tauri/gen/

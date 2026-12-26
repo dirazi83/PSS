@@ -1,0 +1,63 @@
+@layer theme, base, ogui, components, utilities;
+@import 'open-glass-ui/styles.css' layer(ogui);
+@import 'tailwindcss';
+
+@theme {
+  --color-canvas: #080b13;
+  --color-panel: #111726;
+  --color-raised: #1a2236;
+  --color-line: #28324b;
+  --color-ink: #e8ecf6;
+  --color-muted: #95a0ba;
+  --color-accent: #0070d1;
+  --color-accent-soft: #5cb0ff;
+  --color-good: #3ecf8e;
+  --color-warn: #f2b94b;
+  --color-bad: #ff6b6b;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+body {
+  @apply bg-canvas text-ink text-sm antialiased;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+/* In a layer, so OpenGlass fields keep their own look. */
+@layer base {
+  input:not([type='checkbox']):not([type='radio']),
+  select {
+    @apply rounded-md border border-line bg-canvas px-3 py-1.5 text-ink;
+  }
+
+  input[type='checkbox'],
+  input[type='radio'] {
+    accent-color: var(--color-accent);
+  }
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-accent-soft);
+  outline-offset: 2px;
+}
+
+table {
+  @apply w-full border-collapse text-left;
+}
+
+th {
+  @apply border-b border-line px-3 py-2 text-xs font-medium text-muted;
+}
+
+td {
+  @apply border-b border-line/60 px-3 py-2 align-top;
+}
+
+/* The default wells disappear on this dark background. */
+.studio,
+.studio [data-ogui-glass] {
+  --ogui-lg-well: rgb(255 255 255 / 0.09);
+  --ogui-lg-well-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.35);
+}

@@ -1,0 +1,15 @@
+[package]
+name = "studio-core"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+
+[dependencies]
+anyhow = "1.0.105"
+base64 = "0.23.1"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = { version = "1.0.154", features = ["preserve_order"] }
+walkdir = "2.5.1"
+
+[dev-dependencies]
+tempfile = "3.27.0"

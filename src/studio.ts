@@ -1,0 +1,42 @@
+// Calls into crates/studio. Types mirror its Rust structures.
+import { invoke } from './platform'
+
+export interface Pkg {
+  path: string
+  title: string
+  title_id: string
+  content_id: string
+  category: string
+  version: string
+  app_ver: string
+  ver: string
+  app_type: string
+  format: string
+  parental_level: string
+  sys_ver: string
+  region: string
+  languages: string
+  size: number
+}
+
+export interface Planned {
+  path: string
+  old_name: string
+  new_name: string
+  status: 'unchanged' | 'rename' | 'conflict'
+}
+
+const call = <T>(command: string, args: Record<string, unknown> = {}) => invoke<T>('studio', { command, args })
+
+export const studio = {
+  config: (section: string) => call<Record<string, unknown>>('config_get', { section }),
+  saveConfig: (section: string, values: Record<string, unknown>) => call<null>('config_set', { section, values }),
+  /** Starting a scan stops any other scan. */
+  scan: (id: number, paths: string[]) => call<{ packages: Pkg[]; skipped: string[]; cancelled: boolean }>('pkg_scan', { id, paths }),
+  cancelScan: () => call<null>('pkg_scan_cancel'),
+  cover: (path: string) => call<string | null>('pkg_cover', { path }),
+  planRename: (packages: Pkg[], template: string, dashes: boolean) => call<Planned[]>('rename_plan', { packages, template, dashes }),
+  applyRename: (items: { path: string; new_name: string }[]) =>
+    call<{ path: string; new_path: string | null; error: string | null }[]>('rename_apply', { items }),
+  exportCsv: (destination: string, rows: string[][]) => call<null>('csv_export', { destination, rows }),
+}

@@ -1,0 +1,27 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later. Built by scripts/build-engine.sh. -->
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>ps5pkg-engine</AssemblyName>
+    <RollForward>LatestMajor</RollForward>
+    <!-- The fetched library lives under this folder; compile only the wrapper. -->
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="vendor/LibProsperoPKG/src/LibProsperoPkg/LibProsperoPkg.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AssemblyMetadata Include="LibProsperoPkgCommit" Value="$(LibProsperoPkgCommit)" />
+  </ItemGroup>
+
+</Project>
