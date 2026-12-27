@@ -1,4 +1,5 @@
 mod commands;
+mod exploit_host;
 
 use ps5pkg_core::app::App;
 use std::path::PathBuf;
@@ -40,6 +41,7 @@ pub fn run() {
             )?;
             tauri_app.manage(app);
             tauri_app.manage(Arc::new(Studio::new(Config::open_default()?)));
+            tauri_app.manage(exploit_host::ExploitHostState::default());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -75,6 +77,18 @@ pub fn run() {
             commands::export_report,
             commands::about,
             commands::studio,
+            exploit_host::eh_discover_hosts,
+            exploit_host::eh_check_bundle_update,
+            exploit_host::eh_download_bundle,
+            exploit_host::eh_download_autoloader,
+            exploit_host::eh_dns_start,
+            exploit_host::eh_dns_stop,
+            exploit_host::eh_dns_load_records,
+            exploit_host::eh_dns_compile_records,
+            exploit_host::eh_http_start,
+            exploit_host::eh_http_stop,
+            exploit_host::eh_install,
+            exploit_host::eh_pkg_alias_url,
         ])
         .run(tauri::generate_context!())
         .expect("the application could not start");

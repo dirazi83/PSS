@@ -1,3 +1,11 @@
 [workspace]
-members = ["crates/core", "crates/server", "crates/studio", "src-tauri"]
+members = [
+    "crates/core",
+    "crates/server",
+    "crates/studio",
+    "crates/selfhost-dns",
+    "crates/selfhost-hub",
+    "crates/ps4-remote-install",
+    "src-tauri",
+]
 resolver = "2"
