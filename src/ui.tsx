@@ -8,7 +8,7 @@ import { studio, type Pkg } from './studio'
 
 export type Page =
   | 'pkg' | 'renamer' | 'dashboard' | 'library' | 'game' | 'backport' | 'modifications' | 'backups' | 'restore'
-  | 'builder' | 'queue' | 'packages' | 'logs' | 'exploit' | 'settings' | 'about'
+  | 'builder' | 'queue' | 'packages' | 'logs' | 'exploit' | 'ftp' | 'settings' | 'about'
 
 export interface Shell {
   /** Increments whenever the queue changes, so views reload. */

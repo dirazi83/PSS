@@ -1,0 +1,11 @@
+[package]
+name = "studio-ftp"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "FTP client engine for PlayStation Studio, ported from ftp_engine.py."
+
+[dependencies]
+anyhow = "1.0.105"
+serde = { version = "1.0.229", features = ["derive"] }
+suppaftp = "6.0.6"

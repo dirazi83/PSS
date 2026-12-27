@@ -15,7 +15,9 @@ studio-core = { path = "../crates/studio" }
 ps5pkg-selfhost-dns = { path = "../crates/selfhost-dns" }
 ps5pkg-selfhost-hub = { path = "../crates/selfhost-hub" }
 ps5pkg-ps4-remote-install = { path = "../crates/ps4-remote-install" }
+studio-ftp = { path = "../crates/ftp" }
 anyhow = "1.0.105"
+suppaftp = "6.0.6"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 tauri = { version = "~2.12", features = ["macos-private-api"] }

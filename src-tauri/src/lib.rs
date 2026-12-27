@@ -1,5 +1,6 @@
 mod commands;
 mod exploit_host;
+mod ftp;
 
 use ps5pkg_core::app::App;
 use std::path::PathBuf;
@@ -42,6 +43,7 @@ pub fn run() {
             tauri_app.manage(app);
             tauri_app.manage(Arc::new(Studio::new(Config::open_default()?)));
             tauri_app.manage(exploit_host::ExploitHostState::default());
+            tauri_app.manage(std::sync::Arc::new(ftp::FtpState::default()));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -89,6 +91,17 @@ pub fn run() {
             exploit_host::eh_http_stop,
             exploit_host::eh_install,
             exploit_host::eh_pkg_alias_url,
+            ftp::ftp_connect,
+            ftp::ftp_disconnect,
+            ftp::ftp_list,
+            ftp::ftp_mkdir,
+            ftp::ftp_delete,
+            ftp::ftp_rename,
+            ftp::ftp_chmod,
+            ftp::ftp_raw,
+            ftp::ftp_cancel,
+            ftp::ftp_download,
+            ftp::ftp_upload,
         ])
         .run(tauri::generate_context!())
         .expect("the application could not start");

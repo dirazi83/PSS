@@ -6,6 +6,7 @@ members = [
     "crates/selfhost-dns",
     "crates/selfhost-hub",
     "crates/ps4-remote-install",
+    "crates/ftp",
     "src-tauri",
 ]
 resolver = "2"
