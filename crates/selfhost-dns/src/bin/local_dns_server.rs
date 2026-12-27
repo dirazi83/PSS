@@ -56,11 +56,7 @@ fn main() -> ExitCode {
     println!(
         "[+] {} record(s): {}",
         table.len(),
-        table
-            .iter()
-            .map(|(d, ip)| format!("{d} -> {ip}"))
-            .collect::<Vec<_>>()
-            .join(", ")
+        table.iter().map(|(d, ip)| format!("{d} -> {ip}")).collect::<Vec<_>>().join(", ")
     );
     match &upstream {
         Some(up) => println!("[+] Unmatched domains forwarded to {up}"),
@@ -85,12 +81,12 @@ fn main() -> ExitCode {
 /// register SIGINT/SIGTERM via `libc`, and on Windows the recv-loop timeout
 /// plus the OS kill signal is enough for the GUI launcher's `.stop()` path.
 #[cfg(unix)]
-fn ctrlc_once<F: FnMut() + Send + 'static>(mut f: F) -> std::io::Result<()> {
+fn ctrlc_once<F: FnMut() + Send + 'static>(f: F) -> std::io::Result<()> {
     use std::sync::Mutex;
     // Store the callback in a static so the `extern "C"` signal handler can
     // reach it without capturing anything.
     static CB: Mutex<Option<Box<dyn FnMut() + Send>>> = Mutex::new(None);
-    *CB.lock().unwrap() = Some(Box::new(move || f()));
+    *CB.lock().unwrap() = Some(Box::new(f));
     extern "C" fn handler(_: libc::c_int) {
         if let Some(cb) = CB.lock().unwrap().as_mut() {
             cb();

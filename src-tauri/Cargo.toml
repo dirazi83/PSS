@@ -16,6 +16,7 @@ ps5pkg-selfhost-dns = { path = "../crates/selfhost-dns" }
 ps5pkg-selfhost-hub = { path = "../crates/selfhost-hub" }
 ps5pkg-ps4-remote-install = { path = "../crates/ps4-remote-install" }
 studio-ftp = { path = "../crates/ftp" }
+studio-compressor = { path = "../crates/compressor" }
 anyhow = "1.0.105"
 suppaftp = "6.0.6"
 serde = { version = "1.0.229", features = ["derive"] }

@@ -1,0 +1,13 @@
+[package]
+name = "studio-compressor"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "PS5 PFS compressor front-end: builds mkpfs commands and scans game dumps."
+
+[dependencies]
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+
+[dev-dependencies]
+tempfile = "3.27.0"

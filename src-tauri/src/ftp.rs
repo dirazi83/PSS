@@ -5,9 +5,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use studio_ftp::{
-    chmod, connect, delete, download, list_dir, mkdir, raw, rename, upload, Entry, FtpOptions,
-};
+use studio_ftp::{chmod, connect, delete, download, list_dir, mkdir, raw, rename, upload, Entry, FtpOptions};
 use suppaftp::FtpStream;
 use tauri::{Emitter, State};
 
@@ -51,17 +49,13 @@ pub async fn ftp_disconnect(state: State<'_, Arc<FtpState>>) -> Result<(), Strin
 #[tauri::command]
 pub async fn ftp_list(state: State<'_, Arc<FtpState>>, path: String) -> Result<Vec<Entry>, String> {
     let st = Arc::clone(&state);
-    tokio::task::spawn_blocking(move || with_conn(&st, |ftp| list_dir(ftp, &path)))
-        .await
-        .map_err(|e| e.to_string())?
+    tokio::task::spawn_blocking(move || with_conn(&st, |ftp| list_dir(ftp, &path))).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
 pub async fn ftp_mkdir(state: State<'_, Arc<FtpState>>, path: String) -> Result<(), String> {
     let st = Arc::clone(&state);
-    tokio::task::spawn_blocking(move || with_conn(&st, |ftp| mkdir(ftp, &path)))
-        .await
-        .map_err(|e| e.to_string())?
+    tokio::task::spawn_blocking(move || with_conn(&st, |ftp| mkdir(ftp, &path))).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -91,9 +85,7 @@ pub async fn ftp_chmod(state: State<'_, Arc<FtpState>>, mode: String, path: Stri
 #[tauri::command]
 pub async fn ftp_raw(state: State<'_, Arc<FtpState>>, command: String) -> Result<String, String> {
     let st = Arc::clone(&state);
-    tokio::task::spawn_blocking(move || with_conn(&st, |ftp| raw(ftp, &command)))
-        .await
-        .map_err(|e| e.to_string())?
+    tokio::task::spawn_blocking(move || with_conn(&st, |ftp| raw(ftp, &command))).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

@@ -70,26 +70,16 @@ pub fn compile(rows: Vec<Record>) -> Table {
 /// * `ttl`     — A-record TTL in seconds.
 /// * `upstream`— optional fallback resolver. `None` → NXDOMAIN unmatched.
 /// * `stop`    — flip to `true` to stop the loop (the UDP recv has a 500ms
-///               timeout so the stop flag is observed quickly).
-pub fn serve(
-    records: Table,
-    port: u16,
-    ttl: u32,
-    upstream: Option<&str>,
-    stop: Arc<AtomicBool>,
-) -> Result<()> {
+///   timeout so the stop flag is observed quickly).
+pub fn serve(records: Table, port: u16, ttl: u32, upstream: Option<&str>, stop: Arc<AtomicBool>) -> Result<()> {
     if records.is_empty() {
         return Err(anyhow!("No enabled records; add at least one."));
     }
-    let sock = UdpSocket::bind(("0.0.0.0", port))
-        .map_err(|e| anyhow!("Could not bind UDP {port}: {e}"))?;
+    let sock = UdpSocket::bind(("0.0.0.0", port)).map_err(|e| anyhow!("Could not bind UDP {port}: {e}"))?;
     // Short timeout so the stop flag is checked promptly without burning CPU.
     sock.set_read_timeout(Some(Duration::from_millis(500)))?;
 
-    tracing::info!(
-        "Local DNS running on UDP {port}, {} record(s)",
-        records.len()
-    );
+    tracing::info!("Local DNS running on UDP {port}, {} record(s)", records.len());
     for (d, ip) in &records {
         tracing::info!("  {d} -> {ip}");
     }
@@ -98,8 +88,7 @@ pub fn serve(
     while !stop.load(Ordering::Relaxed) {
         let (n, src) = match sock.recv_from(&mut buf) {
             Ok(v) => v,
-            Err(e) if e.kind() == io::ErrorKind::WouldBlock
-                || e.kind() == io::ErrorKind::TimedOut => continue,
+            Err(e) if e.kind() == io::ErrorKind::WouldBlock || e.kind() == io::ErrorKind::TimedOut => continue,
             Err(_) => continue,
         };
         if n < 12 {
@@ -178,10 +167,8 @@ fn build_response(query: &[u8], qtype: u16, ip: Option<&str>, ttl: u32) -> Resul
 
     if answers == 1 {
         let ip = ip.expect("answers=1 implies ip=Some");
-        let octets: Vec<u8> = ip
-            .split('.')
-            .map(|p| p.parse::<u8>().map_err(|e| anyhow!("bad ip {ip}: {e}")))
-            .collect::<Result<_>>()?;
+        let octets: Vec<u8> =
+            ip.split('.').map(|p| p.parse::<u8>().map_err(|e| anyhow!("bad ip {ip}: {e}"))).collect::<Result<_>>()?;
         if octets.len() != 4 {
             return Err(anyhow!("bad ip {ip}: need 4 octets"));
         }

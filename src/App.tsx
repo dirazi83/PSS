@@ -1,6 +1,6 @@
 import { getCurrentWebview } from '@tauri-apps/api/webview'
 import {
-  Archive, ArrowDownToLine, Boxes, FilePen, FolderPlus, Gamepad2, Hammer, Info, LayoutGrid, ListOrdered, Package, PanelLeft, PencilLine, Radio, RotateCcw,
+  Archive, ArrowDownToLine, Boxes, FileArchive, FilePen, FolderPlus, Gamepad2, Hammer, Info, LayoutGrid, ListOrdered, Package, PanelLeft, PencilLine, Radio, RotateCcw,
   Network, ScrollText, Settings as SettingsIcon, type LucideIcon,
 } from 'lucide-react'
 import { isMac, isTauri, listen, open } from './platform'
@@ -9,6 +9,7 @@ import { api, type Game } from './api'
 import Backport from './pages/Backport'
 import Backups from './pages/Backups'
 import Builder from './pages/Builder'
+import Compressor from './pages/Compressor'
 import Dashboard from './pages/Dashboard'
 import ExploitHost from './pages/ExploitHost'
 import FtpClient from './pages/FtpClient'
@@ -45,6 +46,7 @@ const GROUPS: [string, [Page, string, LucideIcon, string?][]][] = [
   ['Console', [
     ['exploit', 'Exploit Host', Radio],
     ['ftp', 'FTP Client', Network],
+    ['compressor', 'PS5 Compressor', FileArchive],
   ]],
   ['App', [
     ['settings', 'Settings', SettingsIcon],
@@ -56,7 +58,7 @@ const KEPT: Page[] = ['pkg', 'renamer']
 
 const PAGES: Record<Page, () => React.ReactNode> = {
   pkg: PkgManager, renamer: Renamer, dashboard: Dashboard, library: Library, game: GameDetails, backport: Backport, modifications: Modifications,
-  backups: Backups, restore: Restore, builder: Builder, queue: Queue, packages: Packages, logs: Logs, exploit: ExploitHost, ftp: FtpClient,
+  backups: Backups, restore: Restore, builder: Builder, queue: Queue, packages: Packages, logs: Logs, exploit: ExploitHost, ftp: FtpClient, compressor: Compressor,
   settings: Settings, about: About,
 }
 

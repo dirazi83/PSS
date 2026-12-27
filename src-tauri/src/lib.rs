@@ -1,4 +1,5 @@
 mod commands;
+mod compressor;
 mod exploit_host;
 mod ftp;
 
@@ -44,6 +45,7 @@ pub fn run() {
             tauri_app.manage(Arc::new(Studio::new(Config::open_default()?)));
             tauri_app.manage(exploit_host::ExploitHostState::default());
             tauri_app.manage(std::sync::Arc::new(ftp::FtpState::default()));
+            tauri_app.manage(std::sync::Arc::new(compressor::CompressorState::default()));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -102,6 +104,10 @@ pub fn run() {
             ftp::ftp_cancel,
             ftp::ftp_download,
             ftp::ftp_upload,
+            compressor::compress_scan,
+            compressor::compress_pack,
+            compressor::compress_unpack,
+            compressor::compress_cancel,
         ])
         .run(tauri::generate_context!())
         .expect("the application could not start");

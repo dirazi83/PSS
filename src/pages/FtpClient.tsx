@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button, TextField } from 'open-glass-ui'
 import { ftp, type Entry, type Site } from '../ftp'
 import { listen, open } from '../platform'
+import { studio } from '../studio'
 import { Bar, bytes, confirmAction, Empty, Notice, Panel, useShell } from '../ui'
 
 const blankSite = (): Site => ({
@@ -33,9 +34,7 @@ export default function FtpClient() {
   const patch = (p: Partial<Site>) => setForm((f) => ({ ...f, ...p }))
 
   useEffect(() => {
-    import('../studio').then(({ studio }) =>
-      studio.config('ftp_sites').then((s) => setSites((s.sites as Site[]) ?? []), () => {}),
-    )
+    studio.config('ftp_sites').then((s) => setSites((s.sites as Site[]) ?? []), () => {})
   }, [])
 
   useEffect(() => {
@@ -81,7 +80,6 @@ export default function FtpClient() {
   }
 
   const saveSite = async () => {
-    const { studio } = await import('../studio')
     const id = form.id || (crypto.randomUUID?.() ?? String(Date.now()))
     const site = { ...form, id, name: form.name || form.host, remote_dir: cwd || form.remote_dir || '/' }
     const next = form.id ? sites.map((s) => (s.id === id ? site : s)) : [...sites, site]

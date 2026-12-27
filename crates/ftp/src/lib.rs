@@ -76,12 +76,9 @@ pub fn connect(opt: &FtpOptions) -> Result<(FtpStream, String)> {
 
 pub fn list_dir(ftp: &mut FtpStream, path: &str) -> Result<Vec<Entry>> {
     let lines = ftp.list(Some(path))?;
-    let mut entries: Vec<Entry> = lines
-        .iter()
-        .filter_map(|l| parse_list_line(l))
-        .filter(|e| e.name != "." && e.name != "..")
-        .collect();
-    entries.sort_by(|a, b| (!a.is_dir, a.name.to_lowercase()).cmp(&(!b.is_dir, b.name.to_lowercase())));
+    let mut entries: Vec<Entry> =
+        lines.iter().filter_map(|l| parse_list_line(l)).filter(|e| e.name != "." && e.name != "..").collect();
+    entries.sort_by_key(|a| (!a.is_dir, a.name.to_lowercase()));
     Ok(entries)
 }
 
@@ -161,7 +158,7 @@ pub fn rename(ftp: &mut FtpStream, src: &str, dst: &str) -> Result<()> {
 
 /// `SITE CHMOD <mode> <path>`; returns the server reply.
 pub fn chmod(ftp: &mut FtpStream, mode: &str, path: &str) -> Result<String> {
-    Ok(ftp.site(&format!("CHMOD {mode} {path}"))?.to_string())
+    Ok(ftp.site(format!("CHMOD {mode} {path}"))?.to_string())
 }
 
 pub fn raw(ftp: &mut FtpStream, command: &str) -> Result<String> {
@@ -207,12 +204,7 @@ fn parse_list_line(line: &str) -> Option<Entry> {
     let name = rest;
     let size = fields[4].parse::<u64>().unwrap_or(0);
     let modified = format!("{} {} {}", fields[5], fields[6], fields[7]);
-    Some(Entry {
-        name: name.to_string(),
-        is_dir: perms.starts_with('d'),
-        size,
-        modified,
-    })
+    Some(Entry { name: name.to_string(), is_dir: perms.starts_with('d'), size, modified })
 }
 
 #[cfg(test)]

@@ -55,9 +55,7 @@ pub fn discover_hosts(site_root: Option<&Path>, autoloader_path: Option<&Path>) 
                 if !base.is_dir() {
                     continue;
                 }
-                let mut entries: Vec<_> = std::fs::read_dir(&base)
-                    .map(|rd| rd.flatten().collect())
-                    .unwrap_or_default();
+                let mut entries: Vec<_> = std::fs::read_dir(&base).map(|rd| rd.flatten().collect()).unwrap_or_default();
                 entries.sort_by_key(|e| e.file_name());
                 for entry in entries {
                     let entry_dir = entry.path();
@@ -109,10 +107,8 @@ pub struct BundleUpdate {
 /// self-host.zip is available. Errors propagate so callers can decide
 /// whether to surface them.
 pub fn check_bundle_update(current: &str) -> Result<BundleUpdate> {
-    let agent = ureq::Agent::config_builder()
-        .timeout_global(Some(std::time::Duration::from_secs(15)))
-        .build()
-        .new_agent();
+    let agent =
+        ureq::Agent::config_builder().timeout_global(Some(std::time::Duration::from_secs(15))).build().new_agent();
     let mut resp = agent
         .get(RELEASES_API)
         .header("User-Agent", USER_AGENT)
@@ -120,12 +116,7 @@ pub fn check_bundle_update(current: &str) -> Result<BundleUpdate> {
         .call()
         .context("GitHub releases API")?;
     let data: serde_json::Value = resp.body_mut().read_json()?;
-    let tag = data
-        .get("tag_name")
-        .and_then(|v| v.as_str())
-        .unwrap_or("")
-        .trim_start_matches(['v', 'V'])
-        .to_string();
+    let tag = data.get("tag_name").and_then(|v| v.as_str()).unwrap_or("").trim_start_matches(['v', 'V']).to_string();
     let asset_url = data
         .get("assets")
         .and_then(|a| a.as_array())
@@ -137,12 +128,7 @@ pub fn check_bundle_update(current: &str) -> Result<BundleUpdate> {
         })
         .unwrap_or_default();
     let available = !asset_url.is_empty() && tag.as_str() > current;
-    Ok(BundleUpdate {
-        available,
-        latest: tag,
-        current: current.to_string(),
-        asset_url,
-    })
+    Ok(BundleUpdate { available, latest: tag, current: current.to_string(), asset_url })
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -154,30 +140,16 @@ pub enum DownloadEvent {
 /// Download a self-host.zip from `url` into `dest/self-host.zip`, extract
 /// into `dest/site`, and return the folder that actually contains
 /// `index.html` (unwrapping a single top-level folder if present).
-pub fn download_and_extract<F: FnMut(DownloadEvent)>(
-    url: &str,
-    dest: &Path,
-    mut emit: F,
-) -> Result<PathBuf> {
+pub fn download_and_extract<F: FnMut(DownloadEvent)>(url: &str, dest: &Path, mut emit: F) -> Result<PathBuf> {
     std::fs::create_dir_all(dest)?;
     let zip_path = dest.join("self-host.zip");
     emit(DownloadEvent::Status("Downloading self-host bundle…".into()));
 
-    let agent = ureq::Agent::config_builder()
-        .timeout_global(Some(std::time::Duration::from_secs(30)))
-        .build()
-        .new_agent();
-    let mut resp = agent
-        .get(url)
-        .header("User-Agent", USER_AGENT)
-        .call()
-        .context("bundle download")?;
-    let total: u64 = resp
-        .headers()
-        .get("content-length")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(0);
+    let agent =
+        ureq::Agent::config_builder().timeout_global(Some(std::time::Duration::from_secs(30))).build().new_agent();
+    let mut resp = agent.get(url).header("User-Agent", USER_AGENT).call().context("bundle download")?;
+    let total: u64 =
+        resp.headers().get("content-length").and_then(|v| v.to_str().ok()).and_then(|s| s.parse().ok()).unwrap_or(0);
     let mut file = std::fs::File::create(&zip_path)?;
     let mut buf = vec![0u8; 256 * 1024];
     let mut got: u64 = 0;
@@ -189,11 +161,7 @@ pub fn download_and_extract<F: FnMut(DownloadEvent)>(
         }
         file.write_all(&buf[..n])?;
         got += n as u64;
-        let pct = if total > 0 {
-            (got as f64 / total as f64 * 100.0) as i32
-        } else {
-            -1
-        };
+        let pct = if total > 0 { (got as f64 / total as f64 * 100.0) as i32 } else { -1 };
         emit(DownloadEvent::Progress { percent: pct });
     }
     drop(file);
@@ -248,15 +216,9 @@ pub fn download_autoloader(dest_dir: &Path) -> Result<PathBuf> {
          {AUTOLOADER_PINNED_VERSION}/{name}"
     );
     let dest = dest_dir.join(&name);
-    let agent = ureq::Agent::config_builder()
-        .timeout_global(Some(std::time::Duration::from_secs(30)))
-        .build()
-        .new_agent();
-    let mut resp = agent
-        .get(&url)
-        .header("User-Agent", USER_AGENT)
-        .call()
-        .context("autoloader download")?;
+    let agent =
+        ureq::Agent::config_builder().timeout_global(Some(std::time::Duration::from_secs(30))).build().new_agent();
+    let mut resp = agent.get(&url).header("User-Agent", USER_AGENT).call().context("autoloader download")?;
     let mut file = std::fs::File::create(&dest)?;
     std::io::copy(&mut resp.body_mut().as_reader(), &mut file)?;
     Ok(dest)

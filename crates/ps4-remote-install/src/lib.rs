@@ -16,7 +16,7 @@ pub mod client;
 pub mod server;
 
 pub use client::{
-    install_dpi_v1, install_dpi_v2, install_ps4_rpi, parse_rpi, pkg_alias_url, InstallEvent,
-    InstallMethod, InstallResult, DPI_V1_PORT, DPI_V2_PORT, PS4_API_PORT,
+    install_dpi_v1, install_dpi_v2, install_ps4_rpi, parse_rpi, pkg_alias_url, InstallEvent, InstallMethod,
+    InstallResult, DPI_V1_PORT, DPI_V2_PORT, PS4_API_PORT,
 };
 pub use server::{FolderHttpServer, ServerEvent};

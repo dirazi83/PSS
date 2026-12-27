@@ -94,11 +94,7 @@ impl FolderHttpServer {
             Ok(())
         });
 
-        Ok(Self {
-            events: events_rx,
-            stop_tx: Some(stop_tx),
-            handle: Some(handle),
-        })
+        Ok(Self { events: events_rx, stop_tx: Some(stop_tx), handle: Some(handle) })
     }
 
     /// Ask the server to stop; awaits the task. Idempotent.
@@ -114,12 +110,7 @@ impl FolderHttpServer {
 
 /// `/p/<hex>.pkg` → hex-decode to the relative path, join under the served
 /// root, reject any resolved path that escapes the root.
-async fn serve_pkg_alias(
-    state: &AppState,
-    rel: String,
-    headers: &HeaderMap,
-    uri: &Uri,
-) -> Response {
+async fn serve_pkg_alias(state: &AppState, rel: String, headers: &HeaderMap, uri: &Uri) -> Response {
     let base = match tokio::fs::canonicalize(&*state.root).await {
         Ok(b) => b,
         Err(_) => return not_found(state, uri),
@@ -142,15 +133,10 @@ async fn serve_pkg_alias(
 }
 
 async fn serve_fallback(State(state): State<AppState>, uri: Uri, headers: HeaderMap) -> Response {
-    let raw = urlencoding::decode(uri.path())
-        .map(|s| s.into_owned())
-        .unwrap_or_default();
+    let raw = urlencoding::decode(uri.path()).map(|s| s.into_owned()).unwrap_or_default();
     // `/p/<hex>.pkg` alias — keep intact so flatz's URL-unescape-before-sceHttp
     // leaves us with a URL the console can parse (no spaces / `()` / `™`).
-    if let Some(stripped) = raw
-        .strip_prefix("/p/")
-        .and_then(|s| s.strip_suffix(".pkg"))
-    {
+    if let Some(stripped) = raw.strip_prefix("/p/").and_then(|s| s.strip_suffix(".pkg")) {
         if let Some(rel) = decode_hex_rel(stripped) {
             return serve_pkg_alias(&state, rel, &headers, &uri).await;
         }
@@ -183,19 +169,10 @@ async fn serve_fallback(State(state): State<AppState>, uri: Uri, headers: Header
 
 fn not_found(state: &AppState, uri: &Uri) -> Response {
     let _ = state.events.send(ServerEvent::Request(format!("404 {uri}")));
-    Response::builder()
-        .status(StatusCode::NOT_FOUND)
-        .body(Body::from("File not found"))
-        .unwrap()
+    Response::builder().status(StatusCode::NOT_FOUND).body(Body::from("File not found")).unwrap()
 }
 
-async fn serve_file(
-    state: &AppState,
-    path: &Path,
-    rel: &str,
-    headers: &HeaderMap,
-    uri: &Uri,
-) -> Response {
+async fn serve_file(state: &AppState, path: &Path, rel: &str, headers: &HeaderMap, uri: &Uri) -> Response {
     let Ok(meta) = tokio::fs::metadata(path).await else {
         return not_found(state, uri);
     };
@@ -288,11 +265,7 @@ async fn serve_file(
     };
 
     let body = Body::from_stream(stream);
-    let status = if partial {
-        StatusCode::PARTIAL_CONTENT
-    } else {
-        StatusCode::OK
-    };
+    let status = if partial { StatusCode::PARTIAL_CONTENT } else { StatusCode::OK };
     let mut resp = Response::builder()
         .status(status)
         .header(header::CONTENT_TYPE, HeaderValue::from_str(ctype).unwrap())
@@ -301,16 +274,13 @@ async fn serve_file(
         .body(body)
         .unwrap();
     if partial {
-        resp.headers_mut().insert(
-            header::CONTENT_RANGE,
-            HeaderValue::from_str(&format!("bytes {start}-{end}/{total}")).unwrap(),
-        );
+        resp.headers_mut()
+            .insert(header::CONTENT_RANGE, HeaderValue::from_str(&format!("bytes {start}-{end}/{total}")).unwrap());
     } else {
         // Matches the Python behaviour: force the connection closed after a
         // full-file 200 so the console can safely abandon the response
         // mid-stream without desyncing the next request.
-        resp.headers_mut()
-            .insert(header::CONNECTION, HeaderValue::from_static("close"));
+        resp.headers_mut().insert(header::CONNECTION, HeaderValue::from_static("close"));
     }
     resp
 }
@@ -356,7 +326,7 @@ fn parse_range(headers: &HeaderMap, total: u64) -> Result<(u64, u64, bool), Pars
 }
 
 fn decode_hex_rel(token: &str) -> Option<String> {
-    if token.len() % 2 != 0 {
+    if !token.len().is_multiple_of(2) {
         return None;
     }
     let mut bytes = Vec::with_capacity(token.len() / 2);
@@ -422,10 +392,7 @@ mod tests {
     fn parse_range_unsatisfiable() {
         let mut h = HeaderMap::new();
         h.insert(header::RANGE, "bytes=5000-6000".parse().unwrap());
-        assert!(matches!(
-            parse_range(&h, 1000),
-            Err(ParseRangeErr::Unsatisfiable)
-        ));
+        assert!(matches!(parse_range(&h, 1000), Err(ParseRangeErr::Unsatisfiable)));
     }
 
     #[test]
@@ -441,9 +408,7 @@ mod tests {
         let file_path = tmp.path().join("My Game (™).pkg");
         tokio::fs::write(&file_path, &vec![42u8; 2048]).await.unwrap();
 
-        let mut server = FolderHttpServer::start(tmp.path().to_path_buf(), 0)
-            .await
-            .unwrap();
+        let mut server = FolderHttpServer::start(tmp.path().to_path_buf(), 0).await.unwrap();
         let port = loop {
             match server.events.recv().await.unwrap() {
                 ServerEvent::Listening { port } => break port,
@@ -454,12 +419,7 @@ mod tests {
         let url = super::super::client::pkg_alias_url("127.0.0.1", port, "My Game (™).pkg");
         let url2 = url.clone();
         let resp = tokio::task::spawn_blocking(move || {
-            ureq::get(&url2)
-                .call()
-                .expect("full GET succeeds")
-                .body_mut()
-                .read_to_vec()
-                .unwrap()
+            ureq::get(&url2).call().expect("full GET succeeds").body_mut().read_to_vec().unwrap()
         })
         .await
         .unwrap();
@@ -468,10 +428,7 @@ mod tests {
 
         let url2 = url.clone();
         let (status, body) = tokio::task::spawn_blocking(move || {
-            let mut r = ureq::get(&url2)
-                .header("Range", "bytes=10-19")
-                .call()
-                .expect("range GET succeeds");
+            let mut r = ureq::get(&url2).header("Range", "bytes=10-19").call().expect("range GET succeeds");
             let status = r.status();
             let body = r.body_mut().read_to_vec().unwrap();
             (status, body)

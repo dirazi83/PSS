@@ -63,11 +63,7 @@ pub enum InstallEvent {
 pub fn pkg_alias_url(server_ip: &str, server_port: u16, rel_path: &str) -> String {
     // Normalise Windows path separators so the hex encodes an http-style path.
     let normalised: String = rel_path.replace('\\', "/");
-    let hex: String = normalised
-        .as_bytes()
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect();
+    let hex: String = normalised.as_bytes().iter().map(|b| format!("{b:02x}")).collect();
     format!("http://{server_ip}:{server_port}/p/{hex}.pkg")
 }
 
@@ -83,35 +79,29 @@ pub fn parse_rpi(raw: &str) -> serde_json::Value {
     let cleaned = raw.replace('\n', "");
     let trimmed = cleaned.trim();
     let decoded = hex_rewriter().replace_all(trimmed, |c: &regex::Captures| {
-        u64::from_str_radix(&c[1], 16)
-            .map(|v| v.to_string())
-            .unwrap_or_else(|_| c[0].to_string())
+        u64::from_str_radix(&c[1], 16).map(|v| v.to_string()).unwrap_or_else(|_| c[0].to_string())
     });
     serde_json::from_str(&decoded).unwrap_or(serde_json::Value::Null)
 }
 
 fn agent() -> ureq::Agent {
-    ureq::Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(30)))
-        .build()
-        .into()
+    ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(30))).build().into()
 }
 
 fn post_rpi(ps4_ip: &str, endpoint: &str, payload: &serde_json::Value) -> Result<serde_json::Value> {
     let url = format!("http://{ps4_ip}:{PS4_API_PORT}/api/{endpoint}");
-    let mut resp = agent()
-        .post(&url)
-        .header("Content-Type", "application/json")
-        .send(payload.to_string().as_bytes())
-        .or_else(|e| {
-            // The installer returns a well-formed body with a non-2xx status
-            // for `status=fail` replies — surface that body too.
-            if let ureq::Error::StatusCode(_) = e {
-                Err(anyhow!("HTTP error: {e}"))
-            } else {
-                Err(anyhow!("{e}"))
-            }
-        })?;
+    let mut resp =
+        agent().post(&url).header("Content-Type", "application/json").send(payload.to_string().as_bytes()).map_err(
+            |e| {
+                // The installer returns a well-formed body with a non-2xx status
+                // for `status=fail` replies — surface that body too.
+                if let ureq::Error::StatusCode(_) = e {
+                    anyhow!("HTTP error: {e}")
+                } else {
+                    anyhow!("{e}")
+                }
+            },
+        )?;
     let mut body = String::new();
     resp.body_mut().as_reader().read_to_string(&mut body)?;
     Ok(parse_rpi(&body))
@@ -144,12 +134,7 @@ pub fn install_ps4_rpi<F: FnMut(InstallEvent)>(
     let req = serde_json::json!({ "type": "direct", "packages": [package_url] });
     let resp = match post_rpi(ps4_ip, "install", &req) {
         Ok(v) => v,
-        Err(e) => {
-            return InstallResult::Failed {
-                message: format!("cannot reach PS4 ({e})"),
-                code: None,
-            }
-        }
+        Err(e) => return InstallResult::Failed { message: format!("cannot reach PS4 ({e})"), code: None },
     };
 
     let status = resp.get("status").and_then(|v| v.as_str()).unwrap_or("");
@@ -162,10 +147,7 @@ pub fn install_ps4_rpi<F: FnMut(InstallEvent)>(
         let head = if let Some(c) = code {
             format!("PS4 refused it [0x{c:08X}]")
         } else {
-            resp.get("error")
-                .and_then(|v| v.as_str())
-                .unwrap_or("PS4 rejected the package (no task id)")
-                .to_string()
+            resp.get("error").and_then(|v| v.as_str()).unwrap_or("PS4 rejected the package (no task id)").to_string()
         };
         if let Some(c) = code {
             if let Some(hint) = explain_code(c) {
@@ -175,42 +157,22 @@ pub fn install_ps4_rpi<F: FnMut(InstallEvent)>(
         return InstallResult::Failed { message: head, code };
     }
     let task_id = task_id.unwrap();
-    let title = resp
-        .get("title")
-        .and_then(|v| v.as_str())
-        .map(|s| s.to_string());
+    let title = resp.get("title").and_then(|v| v.as_str()).map(|s| s.to_string());
     if let Some(t) = &title {
         emit(InstallEvent::Log(format!("Installing {t}")));
     }
 
     loop {
         if cancel.load(std::sync::atomic::Ordering::Relaxed) {
-            emit(InstallEvent::Log(
-                "install cancelled (continues on the PS4)".into(),
-            ));
-            return InstallResult::Failed {
-                message: "Cancelled".into(),
-                code: None,
-            };
+            emit(InstallEvent::Log("install cancelled (continues on the PS4)".into()));
+            return InstallResult::Failed { message: "Cancelled".into(), code: None };
         }
-        let st = match post_rpi(
-            ps4_ip,
-            "get_task_progress",
-            &serde_json::json!({ "task_id": task_id }),
-        ) {
+        let st = match post_rpi(ps4_ip, "get_task_progress", &serde_json::json!({ "task_id": task_id })) {
             Ok(v) => v,
-            Err(e) => {
-                return InstallResult::Failed {
-                    message: format!("progress error: {e}"),
-                    code: None,
-                }
-            }
+            Err(e) => return InstallResult::Failed { message: format!("progress error: {e}"), code: None },
         };
         if st.is_null() {
-            return InstallResult::Failed {
-                message: "no progress response from PS4".into(),
-                code: None,
-            };
+            return InstallResult::Failed { message: "no progress response from PS4".into(), code: None };
         }
         let err = st.get("error").and_then(|v| v.as_u64()).unwrap_or(0);
         if err != 0 {
@@ -218,40 +180,19 @@ pub fn install_ps4_rpi<F: FnMut(InstallEvent)>(
             if let Some(hint) = explain_code(code) {
                 emit(InstallEvent::Log(format!("↳ {hint}")));
             }
-            return InstallResult::Failed {
-                message: format!("PS4 install error 0x{code:08X}"),
-                code: Some(code),
-            };
+            return InstallResult::Failed { message: format!("PS4 install error 0x{code:08X}"), code: Some(code) };
         }
         let transferred = st.get("transferred").and_then(|v| v.as_u64()).unwrap_or(0);
-        let total = st
-            .get("length_total")
-            .and_then(|v| v.as_u64())
-            .unwrap_or(0)
-            .max(1);
+        let total = st.get("length_total").and_then(|v| v.as_u64()).unwrap_or(0).max(1);
         let rest = st.get("rest_sec").and_then(|v| v.as_u64()).unwrap_or(0);
-        let pct = if transferred > 0 {
-            ((transferred as f64 / total as f64) * 100.0) as u8
-        } else {
-            0
-        };
+        let pct = if transferred > 0 { ((transferred as f64 / total as f64) * 100.0) as u8 } else { 0 };
         emit(InstallEvent::Progress {
             percent: pct,
-            eta: if transferred > 0 {
-                format_hms(rest)
-            } else {
-                "Installing…".into()
-            },
+            eta: if transferred > 0 { format_hms(rest) } else { "Installing…".into() },
         });
         if rest == 0 && transferred > 0 {
-            emit(InstallEvent::Log(format!(
-                "ready ({})",
-                human_bytes(total)
-            )));
-            return InstallResult::Success {
-                title,
-                bytes: total,
-            };
+            emit(InstallEvent::Log(format!("ready ({})", human_bytes(total))));
+            return InstallResult::Success { title, bytes: total };
         }
         std::thread::sleep(Duration::from_secs(1));
     }
@@ -262,10 +203,8 @@ pub fn install_dpi_v2(ps_ip: &str, package_url: &str) -> InstallResult {
     let endpoint = format!("http://{ps_ip}:{DPI_V2_PORT}/upload");
     let body = urlencoding::encode(package_url).into_owned();
     let form = format!("url={body}");
-    let resp = agent()
-        .post(&endpoint)
-        .header("Content-Type", "application/x-www-form-urlencoded")
-        .send(form.as_bytes());
+    let resp =
+        agent().post(&endpoint).header("Content-Type", "application/x-www-form-urlencoded").send(form.as_bytes());
     let text = match resp {
         Ok(mut r) => {
             let mut s = String::new();
@@ -279,11 +218,7 @@ pub fn install_dpi_v2(ps_ip: &str, package_url: &str) -> InstallResult {
         InstallResult::Accepted
     } else {
         InstallResult::Failed {
-            message: if t.is_empty() {
-                "no response from DPI v2".into()
-            } else {
-                t.to_string()
-            },
+            message: if t.is_empty() { "no response from DPI v2".into() } else { t.to_string() },
             code: None,
         }
     }
@@ -293,25 +228,15 @@ pub fn install_dpi_v2(ps_ip: &str, package_url: &str) -> InstallResult {
 pub fn install_dpi_v1(ps_ip: &str, package_url: &str) -> InstallResult {
     let payload = serde_json::json!({ "url": package_url }).to_string();
     let mut stream = match TcpStream::connect_timeout(
-        &format!("{ps_ip}:{DPI_V1_PORT}")
-            .parse()
-            .unwrap_or_else(|_| "0.0.0.0:0".parse().unwrap()),
+        &format!("{ps_ip}:{DPI_V1_PORT}").parse().unwrap_or_else(|_| "0.0.0.0:0".parse().unwrap()),
         Duration::from_secs(15),
     ) {
         Ok(s) => s,
-        Err(e) => {
-            return InstallResult::Failed {
-                message: format!("connect: {e}"),
-                code: None,
-            }
-        }
+        Err(e) => return InstallResult::Failed { message: format!("connect: {e}"), code: None },
     };
     let _ = stream.set_read_timeout(Some(Duration::from_secs(15)));
     if let Err(e) = stream.write_all(payload.as_bytes()) {
-        return InstallResult::Failed {
-            message: format!("send: {e}"),
-            code: None,
-        };
+        return InstallResult::Failed { message: format!("send: {e}"), code: None };
     }
     let mut buf = [0u8; 256];
     let n = stream.read(&mut buf).unwrap_or(0);
@@ -323,31 +248,18 @@ pub fn install_dpi_v1(ps_ip: &str, package_url: &str) -> InstallResult {
     if res.as_deref() == Some("0") {
         InstallResult::Accepted
     } else {
-        InstallResult::Failed {
-            message: format!("DPI v1 res={res:?} ({})", reply.trim()),
-            code: None,
-        }
+        InstallResult::Failed { message: format!("DPI v1 res={res:?} ({})", reply.trim()), code: None }
     }
 }
 
 /// Test connectivity to the console's install API port + our HTTP server.
-pub fn test_connectivity(
-    server_ip: &str,
-    server_port: u16,
-    ps_ip: &str,
-    ps_port: u16,
-) -> (bool, bool) {
+pub fn test_connectivity(server_ip: &str, server_port: u16, ps_ip: &str, ps_port: u16) -> (bool, bool) {
     let ps_ok = std::net::TcpStream::connect_timeout(
-        &format!("{ps_ip}:{ps_port}")
-            .parse()
-            .unwrap_or_else(|_| "0.0.0.0:0".parse().unwrap()),
+        &format!("{ps_ip}:{ps_port}").parse().unwrap_or_else(|_| "0.0.0.0:0".parse().unwrap()),
         Duration::from_secs(4),
     )
     .is_ok();
-    let http_ok = agent()
-        .get(&format!("http://{server_ip}:{server_port}"))
-        .call()
-        .is_ok();
+    let http_ok = agent().get(&format!("http://{server_ip}:{server_port}")).call().is_ok();
     (ps_ok, http_ok)
 }
 
@@ -379,13 +291,9 @@ mod tests {
         assert!(url.starts_with("http://10.0.0.5:80/p/"));
         assert!(url.ends_with(".pkg"));
         // Decode hex payload and check we get the original back.
-        let hex = url
-            .trim_start_matches("http://10.0.0.5:80/p/")
-            .trim_end_matches(".pkg");
-        let decoded: Vec<u8> = (0..hex.len())
-            .step_by(2)
-            .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
-            .collect();
+        let hex = url.trim_start_matches("http://10.0.0.5:80/p/").trim_end_matches(".pkg");
+        let decoded: Vec<u8> =
+            (0..hex.len()).step_by(2).map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap()).collect();
         assert_eq!(String::from_utf8(decoded).unwrap(), "sub/My Game (™).pkg");
     }
 
