@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Button, Checkbox, Select, TextField } from 'open-glass-ui'
+import { Button, TextField } from 'open-glass-ui'
 import { open, save } from '../platform'
 import { studio, type Planned } from '../studio'
 import { Badge, bytes, confirmAction, Empty, Notice, Panel, pickFolder, useDrop, useScan, useShell } from '../ui'
@@ -83,13 +83,13 @@ export default function Renamer() {
                 const files = await open({ multiple: true, title: 'Choose .pkg files', filters: [{ name: 'Packages', extensions: ['pkg'] }] })
                 if (files?.length) load(Array.isArray(files) ? files : [files])
               }}>
-                Choose files
+                Choose files…
               </Button>
               <Button onClick={async () => {
                 const folder = await pickFolder('Choose a folder of .pkg files')
                 if (folder) load([folder])
               }}>
-                Choose folder
+                Choose folder…
               </Button>
             </div>
             {paths.length > 0 && <p className="break-all text-muted">{paths.length === 1 ? paths[0] : `${paths.length} items`}</p>}
@@ -101,13 +101,17 @@ export default function Renamer() {
             <div className="flex flex-wrap gap-1.5">
               {TOKENS.map((token) => <Button key={token} size="small" onClick={() => insert(token)}>{token}</Button>)}
             </div>
-            <Select
-              label="Preset"
-              value={PRESETS.includes(template) ? template : ''}
-              onChange={(e) => setTemplate(e.currentTarget.value)}
-              options={[{ value: '', label: 'Custom', disabled: true }, ...PRESETS.map((value) => ({ value, label: value }))]}
-            />
-            <Checkbox label="Replace spaces with dashes" checked={dashes} onChange={(e) => setDashes(e.currentTarget.checked)} />
+            <label className="flex items-center justify-between gap-3">
+              Preset
+              <select className="min-w-0 flex-1" value={PRESETS.includes(template) ? template : ''} onChange={(e) => setTemplate(e.currentTarget.value)}>
+                <option value="" disabled>Custom</option>
+                {PRESETS.map((value) => <option key={value}>{value}</option>)}
+              </select>
+            </label>
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={dashes} onChange={(e) => setDashes(e.currentTarget.checked)} />
+              Replace spaces with dashes
+            </label>
           </div>
         </Panel>
       </div>
@@ -117,7 +121,7 @@ export default function Renamer() {
         actions={
           <>
             {scanning && <Button variant="danger" onClick={stop}>Stop · {found} found</Button>}
-            <Button disabled={!plan.length} onClick={exportCsv}>Export CSV</Button>
+            <Button disabled={!plan.length} onClick={exportCsv}>Export CSV…</Button>
             <Button variant="primary" disabled={busy || scanning || !chosen.length} onClick={apply}>{busy ? 'Renaming…' : `Rename ${chosen.length}`}</Button>
           </>
         }

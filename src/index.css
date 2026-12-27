@@ -2,62 +2,264 @@
 @import 'open-glass-ui/styles.css' layer(ogui);
 @import 'tailwindcss';
 
+/* macOS 27 colours, sizes and controls, measured from Finder and System Settings. */
 @theme {
-  --color-canvas: #080b13;
-  --color-panel: #111726;
-  --color-raised: #1a2236;
-  --color-line: #28324b;
-  --color-ink: #e8ecf6;
-  --color-muted: #95a0ba;
-  --color-accent: #0070d1;
-  --color-accent-soft: #5cb0ff;
-  --color-good: #3ecf8e;
-  --color-warn: #f2b94b;
-  --color-bad: #ff6b6b;
+  --color-canvas: light-dark(#ffffff, #242424);
+  --color-bar: light-dark(#fafafa, #2c2c2c);
+  --color-side: light-dark(#f1f0ef, #292826);
+  --color-panel: light-dark(rgb(0 0 0 / 0.035), rgb(255 255 255 / 0.035));
+  --color-raised: light-dark(rgb(0 0 0 / 0.07), rgb(255 255 255 / 0.1));
+  --color-line: light-dark(rgb(0 0 0 / 0.09), rgb(255 255 255 / 0.08));
+  --color-ink: light-dark(rgb(0 0 0 / 0.86), rgb(255 255 255 / 0.87));
+  --color-muted: light-dark(rgb(0 0 0 / 0.58), rgb(255 255 255 / 0.56));
+  --color-accent: #007aff;
+  --color-accent-soft: light-dark(color-mix(in srgb, var(--color-accent) 80%, black), color-mix(in srgb, var(--color-accent) 75%, white));
+  --color-good: light-dark(#1f7a36, #30d158);
+  --color-warn: light-dark(#b04a00, #ff9f0a);
+  --color-bad: light-dark(#d70015, #ff6961);
+  --text-xs: 11px;
+  --text-sm: 13px;
+  --text-base: 13px;
 }
 
 :root {
-  color-scheme: dark;
+  color-scheme: light dark;
 }
 
 body {
-  @apply bg-canvas text-ink text-sm antialiased;
+  @apply bg-side text-sm text-ink antialiased;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
 
-/* In a layer, so OpenGlass fields keep their own look. */
-@layer base {
-  input:not([type='checkbox']):not([type='radio']),
-  select {
-    @apply rounded-md border border-line bg-canvas px-3 py-1.5 text-ink;
-  }
+/* The Mac window supplies the real sidebar material behind the page. */
+.mac body {
+  background: transparent;
+}
 
+/* That material is slightly brighter than Finder's sidebar in dark mode. */
+.mac nav {
+  background: light-dark(transparent, rgb(0 0 0 / 0.12));
+}
+
+@layer base {
+  /* The system draws its own pop-up buttons, checkboxes and radio buttons. */
+  select,
   input[type='checkbox'],
   input[type='radio'] {
+    all: revert;
+    font: inherit;
     accent-color: var(--color-accent);
   }
+
+  /* Outside macOS the system pop-up button does not match the rest. */
+  :root:not(.mac) select {
+    @apply h-6 rounded-md border-0 bg-raised px-1.5 text-ink;
+  }
+
+  :root:not(.mac) option {
+    @apply bg-bar;
+  }
+
+  input:not([type='checkbox']):not([type='radio']) {
+    @apply h-6 rounded-md bg-raised px-2 text-ink;
+  }
+}
+
+::placeholder {
+  color: var(--color-muted);
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-accent-soft);
-  outline-offset: 2px;
+  outline: 3px solid color-mix(in srgb, var(--color-accent) 55%, transparent);
+  outline-offset: 1px;
 }
 
+/* Lists, as in Finder. */
 table {
-  @apply w-full border-collapse text-left;
+  @apply w-full border-separate border-spacing-0 text-left;
 }
 
 th {
-  @apply border-b border-line px-3 py-2 text-xs font-medium text-muted;
+  @apply border-b border-line px-2.5 py-1.5 text-xs font-medium text-muted;
 }
 
 td {
-  @apply border-b border-line/60 px-3 py-2 align-top;
+  @apply px-2.5 py-1.5 align-top;
 }
 
-/* The default wells disappear on this dark background. */
-.studio,
-.studio [data-ogui-glass] {
-  --ogui-lg-well: rgb(255 255 255 / 0.09);
-  --ogui-lg-well-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.35);
+tbody tr:nth-child(odd) td {
+  background: var(--color-panel);
+}
+
+td:first-child {
+  border-radius: 6px 0 0 6px;
+}
+
+td:last-child {
+  border-radius: 0 6px 6px 0;
+}
+
+tbody tr[data-selected] td {
+  background: var(--color-accent);
+  color: white;
+}
+
+/* OpenGlass controls, drawn the way macOS 27 draws them. */
+.studio {
+  --ogui-color-text: var(--color-ink) !important;
+  --ogui-color-muted: var(--color-muted) !important;
+  --ogui-color-accent: var(--color-accent) !important;
+  --ogui-color-accent-ink: #fff !important;
+  --ogui-color-focus: var(--color-accent) !important;
+  --ogui-color-danger: var(--color-bad) !important;
+  background: transparent;
+}
+
+.ogui-button,
+.ogui-card,
+.ogui-badge,
+.ogui-segments,
+.ogui-segments__indicator {
+  backdrop-filter: none !important;
+}
+
+.ogui-button::before,
+.ogui-button::after,
+.ogui-card::before,
+.ogui-card::after,
+.ogui-badge::before,
+.ogui-badge::after,
+.ogui-segments__indicator::before,
+.ogui-segments__indicator::after {
+  content: none !important;
+}
+
+.studio .ogui-button {
+  min-height: 24px;
+  height: 24px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--color-raised);
+  box-shadow: none;
+  color: var(--color-ink);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  transform: none;
+  transition: none;
+}
+
+.studio .ogui-button--primary {
+  background: var(--color-accent);
+  color: white;
+}
+
+.studio .ogui-button--danger {
+  color: var(--color-bad);
+}
+
+.studio .ogui-button:active:not(:disabled) {
+  filter: brightness(1.2);
+}
+
+.studio .ogui-button:disabled {
+  background: var(--color-raised);
+  color: var(--color-ink);
+  opacity: 0.4;
+}
+
+.studio .ogui-button--small {
+  min-height: 20px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 6px;
+  font-size: 11px;
+}
+
+.studio .ogui-card {
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--color-panel);
+  box-shadow: none;
+}
+
+.studio .ogui-badge {
+  min-height: 0;
+  padding: 1px 7px;
+  border: 0;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  box-shadow: none;
+  color: var(--color-muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.studio .ogui-badge[data-tone='positive'] { color: var(--color-good); }
+.studio .ogui-badge[data-tone='warning'] { color: var(--color-warn); }
+.studio .ogui-badge[data-tone='danger'] { color: var(--color-bad); }
+.studio .ogui-badge[data-tone='accent'] { color: var(--color-accent-soft); }
+
+.studio .ogui-field > input {
+  min-height: 24px;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--color-raised);
+  box-shadow: none;
+  color: var(--color-ink);
+  font-size: 13px;
+}
+
+.studio .ogui-search {
+  min-height: 28px;
+  height: 28px;
+  border: 0;
+  background: var(--color-raised);
+  box-shadow: none;
+}
+
+.studio .ogui-search > i {
+  font-size: 18px;
+}
+
+.studio .ogui-segments {
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--color-raised);
+  box-shadow: none;
+}
+
+.studio .ogui-segments button {
+  min-height: 24px;
+  height: 24px;
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.studio .ogui-segments__indicator {
+  border: 0;
+  border-radius: 999px;
+  background: light-dark(#ffffff, rgb(255 255 255 / 0.18));
+  box-shadow: 0 0 2px rgb(0 0 0 / 0.2);
+}
+
+.ogui-card .notice {
+  padding: 0;
+  background: none;
+}
+
+/* Toolbar buttons are larger capsules. */
+.tool {
+  @apply inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-raised px-3 font-medium whitespace-nowrap disabled:opacity-40;
+  box-shadow: inset 0 0 0 0.5px var(--color-line);
+}
+
+.tool:active:not(:disabled) {
+  filter: brightness(1.2);
 }

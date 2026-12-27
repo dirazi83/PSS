@@ -1,0 +1,27 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "app": {
+    "windows": [
+      {
+        "title": "PlayStation Studio",
+        "width": 1280,
+        "height": 840,
+        "minWidth": 940,
+        "minHeight": 620,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
+        "transparent": true,
+        "trafficLightPosition": {
+          "x": 19,
+          "y": 28
+        },
+        "windowEffects": {
+          "effects": [
+            "sidebar"
+          ],
+          "state": "inactive"
+        }
+      }
+    ]
+  }
+}

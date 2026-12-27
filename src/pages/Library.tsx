@@ -71,7 +71,7 @@ export default function Library() {
       </div>
 
       {chosen.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 rounded-md border border-accent bg-panel px-3 py-2">
+        <div className="flex flex-wrap items-center gap-2 rounded-[14px] bg-panel px-3 py-2">
           <span>{chosen.length} selected</span>
           <ConvertButton gameIds={chosen} go={() => go('queue')} />
           <Button onClick={() => queue(chosen, { kind: 'backup' })}>Back up</Button>
@@ -117,7 +117,7 @@ export default function Library() {
       {!shown.length && <Empty>No game matches this search and filter.</Empty>}
       <ul className="grid gap-3 xl:grid-cols-2">
         {shown.map((game) => (
-          <li key={game.id} className="flex gap-3 rounded-lg border border-line bg-panel p-3">
+          <li key={game.id} className="flex gap-3 rounded-[14px] bg-panel p-3">
             <input
               type="checkbox"
               aria-label={`Select ${game.info.title}`}
@@ -126,7 +126,7 @@ export default function Library() {
               className="mt-1 self-start"
             />
             <GameIcon game={game} size={72} />
-            <div className="min-w-0 flex-1 space-y-1">
+            <div className="min-w-0 flex-1 space-y-2">
               <button className="block max-w-full truncate text-left font-semibold hover:text-accent-soft" onClick={() => go('game', game.id)}>
                 {game.info.title}
               </button>

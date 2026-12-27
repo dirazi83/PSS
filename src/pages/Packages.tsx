@@ -91,7 +91,7 @@ function Json({ title, value }: { title: string; value: unknown }) {
   return (
     <details>
       <summary className="cursor-pointer">{title}</summary>
-      <pre className="mt-2 max-h-96 overflow-auto rounded-md bg-canvas p-3 text-xs">{JSON.stringify(value, null, 2)}</pre>
+      <pre className="mt-2 max-h-96 overflow-auto rounded-md bg-raised p-3 text-xs">{JSON.stringify(value, null, 2)}</pre>
     </details>
   )
 }

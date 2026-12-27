@@ -48,9 +48,9 @@ function Details({ game }: { game: Game }) {
           </button>.
         </Notice>
       )}
-      <div role="tablist" className="flex flex-wrap gap-1 border-b border-line">
+      <div role="tablist" className="inline-flex max-w-full flex-wrap rounded-2xl bg-raised">
         {TABS.map((t) => (
-          <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`border-b-2 px-3 py-1.5 ${tab === t ? 'border-accent-soft text-ink' : 'border-transparent text-muted'}`}>
+          <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`h-6 rounded-full px-3 font-medium ${tab === t ? 'bg-raised' : 'text-muted'}`}>
             {t}
           </button>
         ))}

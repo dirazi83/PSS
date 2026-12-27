@@ -78,7 +78,7 @@ export default function PkgManager() {
           const chosen = await pickFolder('Choose a folder of .pkg files')
           if (chosen) start(chosen)
         }}>
-          Browse
+          Browse…
         </Button>
         {scanning ? (
           <Button variant="danger" onClick={stop}>Stop · {found} found</Button>
@@ -117,7 +117,7 @@ export default function PkgManager() {
                 </thead>
                 <tbody>
                   {rows.map((p) => (
-                    <tr key={p.path} onClick={() => setSelected(p.path)} className={`cursor-pointer ${selected?.path === p.path ? 'bg-raised' : 'hover:bg-raised/60'}`}>
+                    <tr key={p.path} onClick={() => setSelected(p.path)} data-selected={selected?.path === p.path || undefined}>
                       <td>
                         <button type="button" className="text-left font-medium" aria-pressed={selected?.path === p.path}>{p.title || '(no title)'}</button>
                       </td>

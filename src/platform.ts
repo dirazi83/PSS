@@ -14,6 +14,8 @@ import {
 import { revealItemInDir as tauriReveal } from '@tauri-apps/plugin-opener'
 
 export const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
+/** The Mac window has no title bar of its own: the page leaves room for its buttons. */
+export const isMac = isTauri && navigator.userAgent.includes('Mac')
 
 export async function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   if (isTauri) return tauriInvoke<T>(command, args)
@@ -28,17 +30,21 @@ export async function invoke<T>(command: string, args?: Record<string, unknown>)
   return data as T
 }
 
+let events: EventSource | undefined
+
 export async function listen<T>(
   event: string,
   handler: (e: { payload: T }) => void,
 ): Promise<UnlistenFn> {
   if (isTauri) return tauriListen<T>(event, handler)
-  const source = new EventSource('/api/events')
-  source.addEventListener(event, (msg) => {
+  // One for the whole page: browsers allow six connections to a server, and these stay open.
+  const source = (events ??= new EventSource('/api/events'))
+  const onEvent = (msg: Event) => {
     const raw = (msg as MessageEvent).data as string
     handler({ payload: raw ? JSON.parse(raw) : null })
-  })
-  return () => source.close()
+  }
+  source.addEventListener(event, onEvent)
+  return () => source.removeEventListener(event, onEvent)
 }
 
 // In the browser there is no native dialog; the server's filesystem is not the

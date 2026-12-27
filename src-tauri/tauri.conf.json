@@ -10,6 +10,7 @@
     "frontendDist": "../dist"
   },
   "app": {
+    "macOSPrivateApi": true,
     "windows": [
       { "title": "PlayStation Studio", "width": 1280, "height": 840, "minWidth": 940, "minHeight": 620 }
     ],

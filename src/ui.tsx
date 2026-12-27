@@ -2,6 +2,7 @@
 import { ask, listen, open, revealItemInDir } from './platform'
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Badge as GlassBadge, Button as GlassButton, Card, type ButtonProps, type SemanticTone } from 'open-glass-ui'
+import { Info, TriangleAlert } from 'lucide-react'
 import { api, type Game, type Spec } from './api'
 import { studio, type Pkg } from './studio'
 
@@ -208,15 +209,15 @@ export function Button({ tone = 'plain', ...props }: ButtonProps & { tone?: 'pla
 
 export function Panel({ title, actions, children }: { title?: string; actions?: ReactNode; children: ReactNode }) {
   return (
-    <Card>
+    <section>
       {(title || actions) && (
-        <header className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          {title && <h2 className="text-base font-semibold">{title}</h2>}
-          <div className="flex flex-wrap gap-2">{actions}</div>
+        <header className="mb-2 flex min-h-6 flex-wrap items-center justify-between gap-2 px-1">
+          {title && <h2 className="font-semibold">{title}</h2>}
+          <div className="flex flex-wrap items-center gap-2">{actions}</div>
         </header>
       )}
-      {children}
-    </Card>
+      <Card>{children}</Card>
+    </section>
   )
 }
 
@@ -231,8 +232,13 @@ export function Badge({ value, label }: { value: string; label?: string }) {
 }
 
 export function Notice({ tone = 'warn', children }: { tone?: 'warn' | 'bad' | 'info'; children: ReactNode }) {
-  const tones = { warn: 'border-warn/40 text-warn', bad: 'border-bad/50 text-bad', info: 'border-line text-muted' }
-  return <div className={`rounded-md border bg-raised/60 px-3 py-2 ${tones[tone]}`}>{children}</div>
+  const Icon = tone === 'info' ? Info : TriangleAlert
+  return (
+    <div className="notice flex gap-2.5 rounded-xl bg-panel px-3.5 py-2.5">
+      <Icon size={16} aria-hidden className={`mt-0.5 shrink-0 ${{ warn: 'text-warn', bad: 'text-bad', info: 'text-muted' }[tone]}`} />
+      <div className="min-w-0 flex-1 break-words">{children}</div>
+    </div>
+  )
 }
 
 export function Empty({ children }: { children: ReactNode }) {
@@ -247,19 +253,19 @@ export function Loading({ error, loading }: { error: string; loading: boolean })
 export function Bar({ done, total }: { done: number; total: number }) {
   const percent = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0
   return (
-    <div className="h-1.5 w-full overflow-hidden rounded bg-canvas" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
-      <div className="h-full bg-accent-soft transition-[width]" style={{ width: `${percent}%` }} />
+    <div className="h-1.5 w-full overflow-hidden rounded-full bg-raised" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
+      <div className="h-full bg-accent transition-[width]" style={{ width: `${percent}%` }} />
     </div>
   )
 }
 
 export function Facts({ items }: { items: [string, ReactNode][] }) {
   return (
-    <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-1.5">
+    <dl className="divide-y divide-line">
       {items.map(([name, value]) => (
-        <div key={name} className="contents">
-          <dt className="text-muted">{name}</dt>
-          <dd className="min-w-0 break-all select-text">{value ?? '–'}</dd>
+        <div key={name} className="flex justify-between gap-6 py-1.5 first:pt-0 last:pb-0">
+          <dt className="shrink-0">{name}</dt>
+          <dd className="min-w-0 text-right break-words text-muted select-text">{value ?? '–'}</dd>
         </div>
       ))}
     </dl>

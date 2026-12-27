@@ -1,5 +1,9 @@
 import { getCurrentWebview } from '@tauri-apps/api/webview'
-import { isTauri, listen, open } from './platform'
+import {
+  Archive, ArrowDownToLine, Boxes, FilePen, FolderPlus, Gamepad2, Hammer, Info, LayoutGrid, ListOrdered, Package, PanelLeft, PencilLine, RotateCcw,
+  ScrollText, Settings as SettingsIcon, type LucideIcon,
+} from 'lucide-react'
+import { isMac, isTauri, listen, open } from './platform'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, type Game } from './api'
 import Backport from './pages/Backport'
@@ -16,31 +20,33 @@ import Queue from './pages/Queue'
 import Renamer from './pages/Renamer'
 import Restore from './pages/Restore'
 import Settings, { About } from './pages/Settings'
-import { Bar, Button, ShellContext, type Page, type Shell, words } from './ui'
+import { Bar, ShellContext, type Page, type Shell, words } from './ui'
 
-/** The PlayStation Studio sections. Digits are the Ctrl/Cmd shortcuts of the original app. */
-const SECTIONS: [Page, string, string][] = [
-  ['pkg', 'PKG Manager', '1'],
-  ['renamer', 'PKG Renamer', '3'],
-  ['dashboard', 'PS5 Games', '7'],
+/** The sidebar. Digits are the Ctrl/Cmd shortcuts of the original app. */
+const GROUPS: [string, [Page, string, LucideIcon, string?][]][] = [
+  ['Packages', [
+    ['pkg', 'PKG Manager', Package, '1'],
+    ['renamer', 'PKG Renamer', PencilLine, '3'],
+  ]],
+  ['PS5 Games', [
+    ['dashboard', 'Dashboard', LayoutGrid, '7'],
+    ['library', 'Game Library', Gamepad2],
+    ['backport', 'Backport', ArrowDownToLine],
+    ['modifications', 'Modifications', FilePen],
+    ['backups', 'Backup Manager', Archive],
+    ['restore', 'Restore Manager', RotateCcw],
+    ['builder', 'FPKG Builder', Hammer],
+    ['queue', 'Build Queue', ListOrdered],
+    ['packages', 'Package Manager', Boxes],
+    ['logs', 'Logs', ScrollText],
+  ]],
+  ['App', [
+    ['settings', 'Settings', SettingsIcon],
+    ['about', 'About', Info],
+  ]],
 ]
+const NAV = GROUPS.flatMap(([, pages]) => pages)
 const KEPT: Page[] = ['pkg', 'renamer']
-
-/** Pages of the PS5 Games section. */
-const NAV: [Page, string][] = [
-  ['dashboard', 'Dashboard'],
-  ['library', 'Game Library'],
-  ['backport', 'Backport'],
-  ['modifications', 'Modifications'],
-  ['backups', 'Backup Manager'],
-  ['restore', 'Restore Manager'],
-  ['builder', 'FPKG Builder'],
-  ['queue', 'Build Queue'],
-  ['packages', 'Package Manager'],
-  ['logs', 'Logs'],
-  ['settings', 'Settings'],
-  ['about', 'About'],
-]
 
 const PAGES: Record<Page, () => React.ReactNode> = {
   pkg: PkgManager, renamer: Renamer, dashboard: Dashboard, library: Library, game: GameDetails, backport: Backport, modifications: Modifications,
@@ -68,7 +74,7 @@ export default function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return
-      const section = SECTIONS.find(([, , digit]) => digit === e.key)
+      const section = NAV.find(([, , , digit]) => digit === e.key)
       if (section) setPage(section[0])
       else if (e.key === 'b') setNavOpen((shown) => !shown)
       else return
@@ -149,59 +155,55 @@ export default function App() {
   )
 
   const Current = PAGES[page]
-  const title = NAV.find(([id]) => id === page)?.[1] ?? SECTIONS.find(([id]) => id === page)?.[1] ?? 'Game'
+  const title = NAV.find(([id]) => id === page)?.[1] ?? 'Game'
 
   return (
     <ShellContext.Provider value={shell}>
-      <div className="flex h-screen flex-col select-none">
-        <nav className="flex items-center gap-2 border-b border-line bg-panel px-4 py-2" aria-label="Sections">
-          <span className="mr-3 text-base font-bold whitespace-nowrap">PlayStation Studio</span>
-          {navOpen ? (
-            <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto p-1">
-              {SECTIONS.map(([id, label, digit]) => {
-                const active = id === 'dashboard' ? !kept : page === id
-                return (
-                  <Button key={id} variant={active ? 'primary' : 'quiet'} aria-current={active ? 'page' : undefined} title={`Ctrl+${digit}`} onClick={() => setPage(id)}>
-                    {label}
-                    {id === 'dashboard' && running.length > 0 && ` (${running.length})`}
-                  </Button>
-                )
-              })}
-            </div>
-          ) : (
-            <span className="flex-1 text-muted">{title}</span>
-          )}
-          <Button variant="quiet" aria-expanded={navOpen} title="Ctrl+B" onClick={() => setNavOpen(!navOpen)}>{navOpen ? 'Hide menu' : 'Show menu'}</Button>
-        </nav>
-        <div className="flex min-h-0 flex-1">
-          {!kept && (
-            <nav className="w-52 shrink-0 overflow-auto border-r border-line bg-panel p-3" aria-label="PS5 Games">
-              {NAV.map(([id, label]) => (
-                <button
-                  key={id}
-                  type="button"
-                  aria-current={page === id ? 'page' : undefined}
-                  onClick={() => setPage(id)}
-                  className={`mb-0.5 block w-full rounded-xl px-3 py-1.5 text-left transition ${
-                    page === id || (page === 'game' && id === 'library') ? 'bg-accent text-white' : 'text-muted hover:bg-raised hover:text-ink'
-                  }`}
-                >
-                  {label}
-                  {id === 'queue' && running.length > 0 && <span className="float-right text-xs">{running.length}</span>}
-                </button>
+      <div className="flex h-screen select-none">
+        {navOpen && (
+          <nav className="flex w-56 shrink-0 flex-col border-r border-line" aria-label="Sections">
+            {/* Room for the window buttons; also moves the window. */}
+            {isMac && <div data-tauri-drag-region className="h-[52px] shrink-0" />}
+            <div className="min-h-0 flex-1 overflow-auto px-2.5 pt-2 pb-3">
+              {GROUPS.map(([group, pages]) => (
+                <div key={group} className="mb-4">
+                  <h2 className="mb-1 px-2 text-xs font-semibold text-muted">{group}</h2>
+                  {pages.map(([id, label, Icon, digit]) => {
+                    const active = page === id || (page === 'game' && id === 'library')
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        aria-current={active ? 'page' : undefined}
+                        title={digit && `${isMac ? '⌘' : 'Ctrl+'}${digit}`}
+                        onClick={() => setPage(id)}
+                        className={`flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left font-medium ${active ? 'bg-raised' : ''}`}
+                      >
+                        <Icon size={17} strokeWidth={1.75} aria-hidden className="text-accent" />
+                        <span className="min-w-0 flex-1 truncate">{label}</span>
+                        {id === 'queue' && running.length > 0 && <span className="text-xs text-muted">{running.length}</span>}
+                      </button>
+                    )
+                  })}
+                </div>
               ))}
-            </nav>
-          )}
-          <div className="flex min-w-0 flex-1 flex-col">
-          <header className="flex items-center justify-between gap-3 border-b border-line px-6 py-3">
-            <h1 className="text-lg font-semibold">{title}</h1>
+            </div>
+          </nav>
+        )}
+        <div className="flex min-w-0 flex-1 flex-col bg-canvas">
+          <header data-tauri-drag-region className={`flex h-[52px] shrink-0 items-center gap-3 border-b border-line bg-bar pr-3 ${isMac && !navOpen ? 'pl-24' : 'pl-3'}`}>
+            <button type="button" className="tool w-9 justify-center px-0" aria-label={navOpen ? 'Hide sidebar' : 'Show sidebar'} aria-expanded={navOpen} title={isMac ? '⌘B' : 'Ctrl+B'} onClick={() => setNavOpen(!navOpen)}>
+              <PanelLeft size={17} strokeWidth={1.75} aria-hidden />
+            </button>
+            <h1 data-tauri-drag-region className="min-w-0 flex-1 truncate text-[15px] font-bold">{title}</h1>
             {!kept && (
-              <Button tone="primary" onClick={addFolders} disabled={scanning}>
-                {scanning ? (scan ? `Scanning ${scan.done} / ${scan.total}…` : 'Scanning…') : 'Add game folder'}
-              </Button>
+              <button type="button" className="tool" onClick={addFolders} disabled={scanning}>
+                <FolderPlus size={17} strokeWidth={1.75} aria-hidden />
+                {scanning ? (scan ? `Scanning ${scan.done} / ${scan.total}…` : 'Scanning…') : 'Add game folder…'}
+              </button>
             )}
           </header>
-          <main className="flex-1 overflow-auto p-6 select-text">
+          <main className="flex-1 overflow-auto p-5 select-text">
             {/* These keep their scan and choices while another section is open. */}
             {KEPT.map((id) => {
               const Kept = PAGES[id]
@@ -210,7 +212,7 @@ export default function App() {
             {!kept && <Current />}
           </main>
           {running.length > 0 && (
-            <footer className="space-y-2 border-t border-line bg-panel px-6 py-2">
+            <footer className="space-y-2 border-t border-line bg-bar px-5 py-2">
               {running.map((job) => {
                 const p = progress[job.id]
                 return (
@@ -230,10 +232,9 @@ export default function App() {
             </footer>
           )}
         </div>
-        </div>
         <div className="fixed right-4 bottom-4 z-10 w-96 space-y-2" aria-live="polite">
           {notices.map((n) => (
-            <div key={n.id} className={`flex gap-3 rounded-md border bg-raised px-3 py-2 shadow-lg ${n.tone === 'bad' ? 'border-bad text-bad' : 'border-good/50'}`}>
+            <div key={n.id} className={`flex gap-3 rounded-[14px] border border-line bg-bar px-3.5 py-2.5 shadow-lg ${n.tone === 'bad' ? 'text-bad' : ''}`}>
               <span className="min-w-0 flex-1 break-words select-text">{n.message}</span>
               <button aria-label="Dismiss" onClick={() => setNotices((list) => list.filter((x) => x.id !== n.id))}>
                 ×

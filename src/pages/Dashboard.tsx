@@ -30,8 +30,8 @@ export default function Dashboard() {
       )}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
         {tiles.map(([label, value]) => (
-          <div key={label} className="rounded-lg border border-line bg-panel p-4">
-            <div className="text-3xl font-semibold tabular-nums">{value}</div>
+          <div key={label} className="rounded-[14px] bg-panel p-3.5">
+            <div className="text-2xl font-semibold tabular-nums">{value}</div>
             <div className="text-muted">{label}</div>
           </div>
         ))}
