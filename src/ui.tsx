@@ -7,7 +7,7 @@ import { api, type Game, type Spec } from './api'
 import { studio, type Pkg } from './studio'
 
 export type Page =
-  | 'pkg' | 'renamer' | 'dashboard' | 'library' | 'game' | 'backport' | 'modifications' | 'backups' | 'restore'
+  | 'pkg' | 'dashboard' | 'library' | 'game' | 'backport' | 'modifications' | 'backups' | 'restore'
   | 'builder' | 'queue' | 'packages' | 'logs' | 'exploit' | 'ftp' | 'compressor' | 'settings' | 'about'
 
 export interface Shell {
@@ -89,20 +89,12 @@ export function useScan() {
   const latest = useRef(0)
   useEffect(() => {
     const stop = listen<{ id: number; found: number }>('pkg-scan', ({ payload }) => payload.id === latest.current && setFound(payload.found))
-    // The renamer moves files that another page may be listing.
-    const onRenamed = (e: Event) => {
-      const moved = (e as CustomEvent<Map<string, string>>).detail
-      setPackages((all) => all.map((p) => ({ ...p, path: moved.get(p.path) ?? p.path })))
-    }
-    window.addEventListener('pkg-renamed', onRenamed)
     return () => {
-      window.removeEventListener('pkg-renamed', onRenamed)
       stop.then((off) => off())
     }
   }, [])
   const scan = async (paths: string[]) => {
     const id = (latest.current = Date.now())
-    setPackages([])
     setFound(0)
     setScanning(true)
     try {
@@ -117,7 +109,7 @@ export function useScan() {
       if (id === latest.current) setScanning(false)
     }
   }
-  return { packages, scanning, found, scan, stop: () => void studio.cancelScan() }
+  return { packages, setPackages, scanning, found, scan, stop: () => void studio.cancelScan() }
 }
 
 /** One click: back up, backport to SDK 4 and build the package for one game. */
@@ -223,7 +215,7 @@ export function Panel({ title, actions, children }: { title?: string; actions?: 
 
 const toneOf: Record<string, SemanticTone> = {
   verified: 'positive', completed: 'positive', backported: 'positive', works: 'positive', pass: 'positive',
-  partial: 'warning', interrupted: 'warning', unverified: 'warning', running: 'accent', warning: 'warning',
+  partial: 'warning', interrupted: 'warning', unverified: 'warning', running: 'accent', PS5: 'accent', warning: 'warning',
   pending: 'warning', blocked: 'danger', failed: 'danger', fails: 'danger', fail: 'danger',
 }
 

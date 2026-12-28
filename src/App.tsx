@@ -1,6 +1,6 @@
 import { getCurrentWebview } from '@tauri-apps/api/webview'
 import {
-  Archive, ArrowDownToLine, Boxes, FileArchive, FilePen, FolderPlus, Gamepad2, Hammer, Info, LayoutGrid, ListOrdered, Package, PanelLeft, PencilLine, Radio, RotateCcw,
+  Archive, ArrowDownToLine, Boxes, FileArchive, FilePen, FolderPlus, Gamepad2, Hammer, Info, LayoutGrid, ListOrdered, Package, PanelLeft, Radio, RotateCcw,
   Network, ScrollText, Settings as SettingsIcon, type LucideIcon,
 } from 'lucide-react'
 import { isMac, isTauri, listen, open } from './platform'
@@ -20,7 +20,6 @@ import Modifications from './pages/Modifications'
 import Packages from './pages/Packages'
 import PkgManager from './pages/PkgManager'
 import Queue from './pages/Queue'
-import Renamer from './pages/Renamer'
 import Restore from './pages/Restore'
 import Settings, { About } from './pages/Settings'
 import { Bar, ShellContext, type Page, type Shell, words } from './ui'
@@ -29,7 +28,6 @@ import { Bar, ShellContext, type Page, type Shell, words } from './ui'
 const GROUPS: [string, [Page, string, LucideIcon, string?][]][] = [
   ['Packages', [
     ['pkg', 'PKG Manager', Package, '1'],
-    ['renamer', 'PKG Renamer', PencilLine, '3'],
   ]],
   ['PS5 Games', [
     ['dashboard', 'Dashboard', LayoutGrid, '7'],
@@ -54,10 +52,10 @@ const GROUPS: [string, [Page, string, LucideIcon, string?][]][] = [
   ]],
 ]
 const NAV = GROUPS.flatMap(([, pages]) => pages)
-const KEPT: Page[] = ['pkg', 'renamer']
+const KEPT: Page[] = ['pkg']
 
 const PAGES: Record<Page, () => React.ReactNode> = {
-  pkg: PkgManager, renamer: Renamer, dashboard: Dashboard, library: Library, game: GameDetails, backport: Backport, modifications: Modifications,
+  pkg: PkgManager, dashboard: Dashboard, library: Library, game: GameDetails, backport: Backport, modifications: Modifications,
   backups: Backups, restore: Restore, builder: Builder, queue: Queue, packages: Packages, logs: Logs, exploit: ExploitHost, ftp: FtpClient, compressor: Compressor,
   settings: Settings, about: About,
 }
@@ -215,7 +213,7 @@ export default function App() {
             {/* These keep their scan and choices while another section is open. */}
             {KEPT.map((id) => {
               const Kept = PAGES[id]
-              return <div key={id} hidden={page !== id}><Kept /></div>
+              return <div key={id} className="h-full" hidden={page !== id}><Kept /></div>
             })}
             {!kept && <Current />}
           </main>

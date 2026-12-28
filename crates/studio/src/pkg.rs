@@ -1,6 +1,7 @@
-//! Reads PS4 `.pkg` metadata (`param.sfo`) and cover art, and finds packages.
+//! Reads PS4 (`param.sfo`) and PS5 (`param.json`) `.pkg` metadata and cover art, and finds packages.
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
@@ -9,6 +10,8 @@ use walkdir::WalkDir;
 
 const ENTRY_PARAM_SFO: u32 = 0x1000;
 const ENTRY_ICON0_PNG: u32 = 0x1200;
+const ENTRY_PARAM_JSON: u32 = 0x2000;
+const PS5_ADD_ON: u32 = 0x21;
 /// Sizes come from the file, so a damaged one must not make us allocate gigabytes.
 const MAX_ENTRIES: u32 = 65_536;
 const MAX_ENTRY_BYTES: u32 = 32 * 1024 * 1024;
@@ -21,6 +24,8 @@ const LANGUAGES: [&str; 30] = [
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct PkgInfo {
     pub path: String,
+    /// PS4 or PS5.
+    pub console: String,
     pub title: String,
     pub title_id: String,
     pub content_id: String,
@@ -47,30 +52,44 @@ fn le32(data: &[u8], at: usize) -> Option<usize> {
     Some(u32::from_le_bytes(data.get(at..at.checked_add(4)?)?.try_into().ok()?) as usize)
 }
 
-/// One entry of the package's file table, or `None` if it has none of that kind.
-fn read_entry(file: &mut File, kind: u32) -> Option<Vec<u8>> {
-    let mut head = [0u8; 0x1C];
-    file.seek(SeekFrom::Start(0)).ok()?;
-    file.read_exact(&mut head).ok()?;
-    if &head[..4] != b"\x7FCNT" {
-        return None;
+/// The package's file table. A PS5 package wraps the PS4-style container, and `base` is where that starts.
+struct Table {
+    base: u64,
+    content_type: u32,
+    entries: Vec<u8>,
+}
+
+impl Table {
+    fn open(file: &mut File) -> Option<Self> {
+        let mut head = [0u8; 0x78];
+        let mut base = 0;
+        file.read_exact(&mut head).ok()?;
+        if &head[..4] == b"\x7FFIH" {
+            base = u64::from_le_bytes(head[0x58..0x60].try_into().unwrap());
+            file.seek(SeekFrom::Start(base)).ok()?;
+            file.read_exact(&mut head).ok()?;
+        }
+        let count = be32(&head, 0x10);
+        if &head[..4] != b"\x7FCNT" || count > MAX_ENTRIES {
+            return None;
+        }
+        let mut entries = vec![0u8; count as usize * 32];
+        file.seek(SeekFrom::Start(base.checked_add(be32(&head, 0x18).into())?)).ok()?;
+        file.read_exact(&mut entries).ok()?;
+        Some(Self { base, content_type: be32(&head, 0x74), entries })
     }
-    let count = be32(&head, 0x10);
-    if count > MAX_ENTRIES {
-        return None;
+
+    fn read(&self, file: &mut File, kind: u32) -> Option<Vec<u8>> {
+        let entry = self.entries.as_chunks::<32>().0.iter().find(|e| be32(*e, 0) == kind)?;
+        let (offset, size) = (be32(entry, 16), be32(entry, 20));
+        if size > MAX_ENTRY_BYTES {
+            return None;
+        }
+        let mut data = vec![0u8; size as usize];
+        file.seek(SeekFrom::Start(self.base.checked_add(offset.into())?)).ok()?;
+        file.read_exact(&mut data).ok()?;
+        Some(data)
     }
-    let mut table = vec![0u8; count as usize * 32];
-    file.seek(SeekFrom::Start(be32(&head, 0x18).into())).ok()?;
-    file.read_exact(&mut table).ok()?;
-    let entry = table.as_chunks::<32>().0.iter().find(|e| be32(*e, 0) == kind)?;
-    let (offset, size) = (be32(entry, 16), be32(entry, 20));
-    if size > MAX_ENTRY_BYTES {
-        return None;
-    }
-    let mut data = vec![0u8; size as usize];
-    file.seek(SeekFrom::Start(offset.into())).ok()?;
-    file.read_exact(&mut data).ok()?;
-    Some(data)
 }
 
 fn text(bytes: &[u8]) -> String {
@@ -97,19 +116,74 @@ fn parse_sfo(data: &[u8]) -> Option<HashMap<String, String>> {
     Some(out)
 }
 
-/// `None` when the file is not a readable PS4 package.
+/// 0x05050000 is 5.05 and 0x10010000 is 10.01.
+fn firmware(system: u32) -> String {
+    if system == 0 {
+        String::new()
+    } else {
+        format!("{:x}.{:02x}", system >> 24, system >> 16 & 0xFF)
+    }
+}
+
+fn region(content_id: &str) -> String {
+    match content_id.bytes().next() {
+        Some(b'E') => "EU",
+        Some(b'U') => "US",
+        Some(b'H') => "CN",
+        Some(b'I') => "IN",
+        Some(b'J') => "JP",
+        _ => "UNKNOWN",
+    }
+    .into()
+}
+
+/// `None` when the file is not a readable package.
 pub fn read(path: &Path) -> Option<PkgInfo> {
     let mut file = File::open(path).ok()?;
-    let sfo = parse_sfo(&read_entry(&mut file, ENTRY_PARAM_SFO)?)?;
+    let table = Table::open(&mut file)?;
+    // Some PS4 packages also hold a partial `param.json`, so `param.sfo` decides.
+    let info = match table.read(&mut file, ENTRY_PARAM_SFO) {
+        Some(sfo) => read_ps4(&sfo)?,
+        None => read_ps5(&table.read(&mut file, ENTRY_PARAM_JSON)?, table.content_type)?,
+    };
+    Some(PkgInfo { path: path.to_string_lossy().into_owned(), size: file.metadata().ok()?.len(), ..info })
+}
+
+// shortcut: PS5 updates are listed as games, as no sample shows how they are marked; add it when one turns up.
+fn read_ps5(json: &[u8], content_type: u32) -> Option<PkgInfo> {
+    let param: Value = serde_json::from_slice(json).ok()?;
+    let get = |key: &str| param[key].as_str().unwrap_or_default().trim().to_owned();
+    let names = param["localizedParameters"].as_object()?;
+    let name = |language: &str| names.get(language)?["titleName"].as_str().filter(|t| !t.trim().is_empty());
+    let default = names.get("defaultLanguage").and_then(Value::as_str).unwrap_or_default();
+    let system = u64::from_str_radix(get("requiredSystemSoftwareVersion").trim_start_matches("0x"), 16).unwrap_or(0);
+    let (version, content_id) = (get("contentVersion"), get("contentId"));
+    Some(PkgInfo {
+        console: "PS5".into(),
+        title: name(default).or_else(|| names.keys().find_map(|l| name(l))).unwrap_or_default().trim().to_owned(),
+        title_id: get("titleId"),
+        category: if content_type == PS5_ADD_ON { "DLC" } else { "Game" }.into(),
+        ver: version.clone(),
+        version,
+        sys_ver: firmware((system >> 32) as u32),
+        region: region(&content_id),
+        content_id,
+        languages: names.keys().filter(|l| name(l).is_some()).cloned().collect::<Vec<_>>().join(","),
+        ..Default::default()
+    })
+}
+
+fn read_ps4(data: &[u8]) -> Option<PkgInfo> {
+    let sfo = parse_sfo(data)?;
     let get = |key: &str| sfo.get(key).cloned().unwrap_or_default();
     let category = get("CATEGORY");
     let (version, app_ver, content_id) = (get("VERSION"), get("APP_VER"), get("CONTENT_ID"));
-    // 0x05050000 is 5.05 and 0x10010000 is 10.01.
     let system = u32::from_str_radix(&get("SYSTEM_VER"), 16).unwrap_or(0);
     let languages =
         LANGUAGES.iter().enumerate().filter(|(i, _)| sfo.get(&format!("TITLE_{i:02}")).is_some_and(|t| !t.is_empty()));
     Some(PkgInfo {
-        path: path.to_string_lossy().into_owned(),
+        // PS5 titles can be packed in the PS4 format.
+        console: if get("TITLE_ID").starts_with("PPSA") { "PS5" } else { "PS4" }.into(),
         title: get("TITLE").trim().to_owned(),
         title_id: get("TITLE_ID"),
         ver: if category == "gp" { format!("{app_ver}(U)") } else { version.clone() },
@@ -125,24 +199,17 @@ pub fn read(path: &Path) -> Option<PkgInfo> {
         app_type: get("APP_TYPE"),
         format: get("FORMAT"),
         parental_level: get("PARENTAL_LEVEL"),
-        sys_ver: if system == 0 { String::new() } else { format!("{:x}.{:02x}", system >> 24, system >> 16 & 0xFF) },
-        region: match content_id.bytes().next() {
-            Some(b'E') => "EU",
-            Some(b'U') => "US",
-            Some(b'H') => "CN",
-            Some(b'I') => "IN",
-            Some(b'J') => "JP",
-            _ => "UNKNOWN",
-        }
-        .into(),
+        sys_ver: firmware(system),
+        region: region(&content_id),
         content_id,
         languages: languages.map(|(_, code)| *code).collect::<Vec<_>>().join(","),
-        size: file.metadata().ok()?.len(),
+        ..Default::default()
     })
 }
 
 pub fn cover(path: &Path) -> Option<Vec<u8>> {
-    read_entry(&mut File::open(path).ok()?, ENTRY_ICON0_PNG).filter(|png| png.starts_with(b"\x89PNG"))
+    let mut file = File::open(path).ok()?;
+    Table::open(&mut file)?.read(&mut file, ENTRY_ICON0_PNG).filter(|png| png.starts_with(b"\x89PNG"))
 }
 
 pub fn is_pkg(path: &Path) -> bool {
@@ -211,22 +278,58 @@ pub(crate) mod tests {
         }
         sfo.extend([index, labels, values].concat());
 
-        let png = b"\x89PNG-cover";
-        let mut pkg = vec![0u8; 0x20];
+        container(&[(ENTRY_PARAM_SFO, &sfo), (ENTRY_PARAM_JSON, b"{}")], 0x1A)
+    }
+
+    fn container(params: &[(u32, &[u8])], content_type: u32) -> Vec<u8> {
+        let entries = [params, &[(ENTRY_ICON0_PNG, b"\x89PNG-cover")]].concat();
+        let mut pkg = vec![0u8; 0x78];
         pkg[..4].copy_from_slice(b"\x7FCNT");
-        pkg[0x10..0x14].copy_from_slice(&2u32.to_be_bytes());
-        pkg[0x18..0x1C].copy_from_slice(&0x20u32.to_be_bytes());
-        let data = 0x20 + 64u32;
-        for (kind, at, len) in
-            [(ENTRY_PARAM_SFO, data, sfo.len()), (ENTRY_ICON0_PNG, data + sfo.len() as u32, png.len())]
-        {
-            for n in [kind, 0, 0, 0, at, len as u32, 0, 0] {
+        pkg[0x10..0x14].copy_from_slice(&(entries.len() as u32).to_be_bytes());
+        pkg[0x18..0x1C].copy_from_slice(&0x78u32.to_be_bytes());
+        pkg[0x74..].copy_from_slice(&content_type.to_be_bytes());
+        let mut at = 0x78 + entries.len() as u32 * 32;
+        for (kind, data) in &entries {
+            for n in [*kind, 0, 0, 0, at, data.len() as u32, 0, 0] {
                 pkg.extend(n.to_be_bytes());
             }
+            at += data.len() as u32;
         }
-        pkg.extend(sfo);
-        pkg.extend(png);
+        entries.iter().for_each(|(_, data)| pkg.extend(*data));
         pkg
+    }
+
+    /// Every truncation and every corrupted byte must be handled, never panic.
+    fn survives_damage(path: &Path, good: &[u8]) {
+        for cut in 0..good.len() {
+            std::fs::write(path, &good[..cut]).unwrap();
+            read(path);
+        }
+        for at in 0..good.len() {
+            let mut bad = good.to_vec();
+            bad[at] = 0xFF;
+            std::fs::write(path, bad).unwrap();
+            read(path);
+        }
+    }
+
+    #[test]
+    fn reads_ps5_packages() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.pkg");
+        let json = r#"{"titleId":"PPSA00001","contentId":"UP0001-PPSA00001_00-DEMO","contentVersion":"01.006.038",
+            "requiredSystemSoftwareVersion":"0x1360000000000000",
+            "localizedParameters":{"defaultLanguage":"en-US","ja-JP":{"titleName":"x"},"en-US":{"titleName":"Demo "}}}"#;
+        let mut good = vec![0u8; 0x100];
+        good[..4].copy_from_slice(b"\x7FFIH");
+        good[0x58..0x60].copy_from_slice(&0x100u64.to_le_bytes());
+        good.extend(container(&[(ENTRY_PARAM_JSON, json.as_bytes())], PS5_ADD_ON));
+        std::fs::write(&path, &good).unwrap();
+        let info = read(&path).unwrap();
+        assert_eq!((info.console.as_str(), info.title.as_str(), info.category.as_str()), ("PS5", "Demo", "DLC"));
+        assert_eq!((info.ver.as_str(), info.sys_ver.as_str(), info.region.as_str()), ("01.006.038", "13.60", "US"));
+        assert_eq!(cover(&path).unwrap(), b"\x89PNG-cover");
+        survives_damage(&path, &good);
     }
 
     #[test]
@@ -252,17 +355,8 @@ pub(crate) mod tests {
         assert_eq!((info.languages.as_str(), info.size), ("EN,AR", good.len() as u64));
         assert_eq!(cover(&path).unwrap(), b"\x89PNG-cover");
 
-        // Every truncation and every corrupted byte must be handled, never panic.
-        for cut in 0..good.len() {
-            std::fs::write(&path, &good[..cut]).unwrap();
-            read(&path);
-        }
-        for at in 0..good.len() {
-            let mut bad = good.clone();
-            bad[at] = 0xFF;
-            std::fs::write(&path, bad).unwrap();
-            read(&path);
-        }
+        assert_eq!(info.console, "PS4");
+        survives_damage(&path, &good);
         let mut found = 0;
         let result = scan(&[dir.path().into(), path.clone()], || false, |_| found += 1);
         assert_eq!(found + result.skipped.len(), 1, "the same file is read once");

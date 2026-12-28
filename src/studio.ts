@@ -3,6 +3,7 @@ import { invoke } from './platform'
 
 export interface Pkg {
   path: string
+  console: 'PS4' | 'PS5'
   title: string
   title_id: string
   content_id: string

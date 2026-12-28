@@ -104,6 +104,10 @@ tbody tr[data-selected] td {
   color: white;
 }
 
+.studio tbody tr[data-selected] .ogui-badge {
+  color: white;
+}
+
 /* OpenGlass controls, drawn the way macOS 27 draws them. */
 .studio {
   --ogui-color-text: var(--color-ink) !important;
@@ -178,6 +182,7 @@ tbody tr[data-selected] td {
 }
 
 .studio .ogui-card {
+  grid-template-columns: minmax(0, 1fr);
   padding: 12px 14px;
   border: 0;
   border-radius: 14px;
