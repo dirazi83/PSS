@@ -168,7 +168,7 @@ impl Installer {
 }
 
 /// This computer's address as the console sees it.
-fn local_ip(console: SocketAddr) -> Result<IpAddr> {
+pub(crate) fn local_ip(console: SocketAddr) -> Result<IpAddr> {
     let socket = UdpSocket::bind(if console.is_ipv4() { "0.0.0.0:0" } else { "[::]:0" })?;
     socket.connect(console)?;
     Ok(socket.local_addr()?.ip())

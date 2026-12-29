@@ -37,6 +37,16 @@ export interface Install {
   message: string
 }
 
+export interface Console {
+  ip: string
+  /** A guess unless `announced`. */
+  kind: 'PS4' | 'PS5' | ''
+  name: string
+  announced: boolean
+  /** Homebrew ports found open. */
+  ports: number[]
+}
+
 const call = <T>(command: string, args: Record<string, unknown> = {}) => invoke<T>('studio', { command, args })
 
 export const studio = {
@@ -49,6 +59,7 @@ export const studio = {
   planRename: (packages: Pkg[], template: string, dashes: boolean) => call<Planned[]>('rename_plan', { packages, template, dashes }),
   applyRename: (items: { path: string; new_name: string }[]) =>
     call<{ path: string; new_path: string | null; error: string | null }[]>('rename_apply', { items }),
+  detectConsoles: () => call<Console[]>('console_detect'),
   checkConsole: (method: InstallMethod, ip: string) => call<null>('install_check', { method, ip }),
   /** One at a time; resolves when all are dealt with. Progress arrives as `pkg-install` events. */
   install: (method: InstallMethod, ip: string, paths: string[]) => call<Install[]>('install', { method, ip, paths }),

@@ -7,7 +7,7 @@ pub mod rename;
 pub use anyhow::{Error, Result};
 
 use base64::Engine as _;
-use ps5pkg_ps4_remote_install::{check, InstallMethod, Installer};
+use ps5pkg_ps4_remote_install::{check, discover, InstallMethod, Installer};
 use serde::de::DeserializeOwned;
 use serde_json::{json, Map, Value};
 use std::net::{IpAddr, SocketAddr};
@@ -78,6 +78,7 @@ impl Studio {
                 )?;
                 Value::Null
             }
+            "console_detect" => json!(discover()?),
             "install_check" => {
                 check(console(args)?.1)?;
                 Value::Null

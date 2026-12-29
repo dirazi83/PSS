@@ -11,9 +11,11 @@
 //! * **PS5 · etaHEN DPI v1** — raw-TCP JSON on port 9090.
 
 pub mod client;
+pub mod discover;
 pub mod queue;
 pub mod server;
 
 pub use client::{check, parse_rpi, InstallMethod};
+pub use discover::discover;
 pub use queue::Installer;
 pub use server::{FolderHttpServer, ServerEvent};

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button, SearchField, SegmentedControl, TextField } from 'open-glass-ui'
 import { listen, open, save } from '../platform'
-import { studio, type Install, type InstallMethod, type Pkg, type Planned } from '../studio'
+import { studio, type Console as Found, type Install, type InstallMethod, type Pkg, type Planned } from '../studio'
 import { Badge, Bar, bytes, confirmAction, Empty, Facts, Notice, Panel, pickFolder, reveal, useDrop, useScan, useShell } from '../ui'
 
 const CONSOLES = ['All', 'PS4', 'PS5'] as const
@@ -60,6 +60,9 @@ export default function PkgManager() {
   const [installs, setInstalls] = useState<Map<string, Install>>(new Map())
   const [installing, setInstalling] = useState(false)
   const [checking, setChecking] = useState(false)
+  const [detecting, setDetecting] = useState(false)
+  const [consoles, setConsoles] = useState<Found[]>([])
+  const list = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     studio.config('ps4').then(
@@ -136,6 +139,20 @@ export default function PkgManager() {
       })
   }, [onDevice, kind, search, sort])
 
+  // Typing a letter jumps to the first package that starts with it, as in Finder.
+  useEffect(() => {
+    const jump = (e: KeyboardEvent) => {
+      const typing = (e.target as Element).closest?.('input:not([type=checkbox]), select, textarea, [contenteditable]')
+      if (typing || e.metaKey || e.ctrlKey || e.altKey || e.key.length !== 1 || e.key === ' ' || !list.current?.offsetParent) return
+      const index = rows.findIndex((p) => (renaming ? lastPart(p.path) : p.title).toLowerCase().startsWith(e.key.toLowerCase()))
+      if (index < 0) return
+      setSelected(rows[index].path)
+      list.current.querySelectorAll('tbody tr')[index].scrollIntoView({ block: 'start' })
+    }
+    window.addEventListener('keydown', jump)
+    return () => window.removeEventListener('keydown', jump)
+  }, [rows, renaming])
+
   // Only what the filters show is ever renamed.
   const planned = rows.flatMap((p) => plan.get(p.path) ?? [])
   const possible = planned.filter((p) => p.status === 'rename')
@@ -183,6 +200,32 @@ export default function PkgManager() {
     setChecking(true)
     await studio.checkConsole(method, ip).then(() => notify('The console is ready to install', 'good'), (e) => notify(String(e), 'bad'))
     setChecking(false)
+  }
+
+  const choose = (found: Found) => {
+    const next: InstallMethod = found.kind === 'PS4' ? 'ps4_rpi' : found.kind !== 'PS5' ? method : found.ports.includes(9090) && !found.ports.includes(12800) ? 'ps5_dpi_v1' : 'ps5_dpi_v2'
+    setIp(found.ip)
+    setMethod(next)
+    setConsoles([])
+    saveConsole({ ps4_ip: found.ip, install_method: next })
+    const what = found.announced ? `Found ${found.name || found.kind} at ${found.ip}` : `Possible ${found.kind} at ${found.ip}, going by its open ports`
+    const ready = found.ports.includes(next === 'ps5_dpi_v1' ? 9090 : 12800)
+    notify(ready ? what : `${what}. Its installer is not running yet`, ready ? 'good' : 'bad')
+  }
+
+  const detect = async () => {
+    setDetecting(true)
+    setConsoles([])
+    try {
+      const found = await studio.detectConsoles()
+      if (found.length === 1) choose(found[0])
+      else if (found.length) setConsoles(found)
+      else notify('No console found. Check that it is on and on the same network, or type its IP address.', 'bad')
+    } catch (error) {
+      notify(String(error), 'bad')
+    } finally {
+      setDetecting(false)
+    }
   }
 
   const install = async () => {
@@ -313,11 +356,18 @@ export default function PkgManager() {
               >
                 {Object.entries(METHODS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select>
+              <Button disabled={detecting || installing} onClick={detect}>{detecting ? 'Searching…' : 'Auto-detect'}</Button>
               <Button disabled={checking || installing || !ip.trim()} onClick={checkConsole}>{checking ? 'Checking…' : 'Check connection'}</Button>
               {installing
                 ? <Button variant="danger" onClick={() => studio.stopInstall()}>Stop</Button>
                 : <Button variant="primary" disabled={busy || scanning || !queue.length || !ip.trim()} onClick={install}>{queue.length ? `Install ${queue.length} (${bytes(queue.reduce((sum, p) => sum + p.size, 0))})` : 'Install'}</Button>}
             </div>
+            {consoles.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                Choose your console:
+                {consoles.map((found) => <Button key={found.ip} size="small" onClick={() => choose(found)}>{[found.name || (found.announced ? found.kind : `${found.kind}?`), found.ip].join(' · ')}</Button>)}
+              </div>
+            )}
             <p className="text-muted">Tick the packages to install. The console downloads them from this computer, so keep the app open until it finishes.</p>
             {method === 'ps4_rpi' && queue.some((p) => p.console === 'PS5') && <Notice>PS5 packages do not install on a PS4. Choose a PS5 installer for them.</Notice>}
           </div>
@@ -326,7 +376,7 @@ export default function PkgManager() {
 
       {/* The list and the details scroll separately, so the details stay in view. */}
       <div className={`grid min-h-0 flex-1 gap-4 xl:grid-cols-[minmax(0,1fr)_20rem] ${mode === 'browse' ? 'grid-cols-[minmax(0,1fr)_16rem]' : ''}`}>
-        <div className="overflow-auto rounded-[14px] border border-line px-2 pb-2">
+        <div ref={list} className="overflow-auto rounded-[14px] border border-line px-2 pb-2">
           {rows.length ? (
             <table>
               <thead className="sticky top-0 z-1 bg-canvas">
@@ -361,7 +411,7 @@ export default function PkgManager() {
                   const next = plan.get(p.path)
                   const status = installs.get(p.path)
                   return (
-                    <tr key={p.path} onClick={() => setSelected(p.path)} data-selected={selected?.path === p.path || undefined}>
+                    <tr key={p.path} className="scroll-mt-9" onClick={() => setSelected(p.path)} data-selected={selected?.path === p.path || undefined}>
                       {renaming ? (
                         <>
                           <td>
