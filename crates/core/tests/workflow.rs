@@ -489,6 +489,49 @@ fn scanning_many_games_at_once_keeps_every_game_in_order() {
 }
 
 #[test]
+fn quick_rescan_keeps_sizes_and_reports_missing_folders() {
+    let f = fixture();
+    let app = open_app(&f);
+    let id = app.add_folder(&f.source, &Ctx::silent()).unwrap().added[0];
+    let full = app.rescan(id, &Ctx::silent()).unwrap().info;
+    assert!(full.measured && full.size > 0);
+    app.add_folder(&f.source, &Ctx::silent()).unwrap();
+    let again = app.db.game(id).unwrap().info;
+    assert_eq!((again.measured, again.size, again.executables.len()), (true, full.size, full.executables.len()));
+
+    assert!(!app.library().unwrap()[0].status.missing);
+    fs::rename(&f.source, f.root.join("moved-away")).unwrap();
+    assert!(app.library().unwrap()[0].status.missing);
+}
+
+#[test]
+fn a_new_game_does_not_inherit_the_packages_of_a_removed_one() {
+    let f = fixture();
+    let app = open_app(&f);
+    let old = app.add_folder(&f.source, &Ctx::silent()).unwrap().added[0];
+    let package = f.root.join("old.pkg");
+    fs::write(&package, b"pkg").unwrap();
+    let report = serde_json::from_value(serde_json::json!({
+        "schema_version": 1, "app_version": "", "job_id": "", "title_id": "PPSA12345", "title": "", "content_id": "",
+        "version": "", "source": "dump", "backup_id": "", "target_sdk": null, "package_path": package, "size": 3,
+        "sha256": "", "engine": {}, "checks": {}, "files_compared": 0, "not_content_verified": [], "warnings": [],
+        "built_at": "", "status": "verified", "console_tested": false
+    }))
+    .unwrap();
+    app.db.add_package(old, "PPSA12345", &report).unwrap();
+    assert_eq!(app.library().unwrap()[0].status.package, "verified");
+
+    app.db.remove_game(old).unwrap();
+    let other = f.root.join("other/PPSA54321-app");
+    game(&other, 9);
+    write(&other, "sce_sys/param.json", br#"{"titleId":"PPSA54321"}"#);
+    let new = app.add_folder(&other, &Ctx::silent()).unwrap().added[0];
+    assert_eq!(new, old, "SQLite reuses the ID");
+    assert_eq!(app.library().unwrap()[0].status.package, "none");
+    assert_eq!(app.workspace_view(new).unwrap()["packages"], serde_json::json!([]));
+}
+
+#[test]
 fn jobs_left_running_by_a_crash_are_marked_interrupted() {
     let f = fixture();
     let app = open_app(&f);

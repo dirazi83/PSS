@@ -1,13 +1,9 @@
 import { useEffect, useState } from 'react'
 import { api, type Compare, type Game } from '../api'
-import { Badge, Button, bytes, confirmAction, Empty, Facts, ForGame, Loading, Panel, pickFolder, reveal, useLoad, useQueue, useShell, when, words } from '../ui'
+import { Badge, Button, bytes, confirmAction, Empty, Facts, Loading, Panel, pickFolder, reveal, useLoad, useQueue, useShell, when, words } from '../ui'
 import { PreviewPanel } from './Restore'
 
-export default function Modifications() {
-  return <ForGame>{(game) => <Manager game={game} />}</ForGame>
-}
-
-function Manager({ game }: { game: Game }) {
+export default function Modifications({ game }: { game: Game }) {
   const queue = useQueue()
   const view = useLoad(() => api.workspace(game.id), [game.id])
   const [label, setLabel] = useState('')
@@ -63,7 +59,7 @@ function Manager({ game }: { game: Game }) {
                 <tr key={o.id}>
                   <td>{when(o.started_at)}</td>
                   <td>{words(o.operation)}{o.target_sdk ? ` · SDK ${o.target_sdk}` : ''}</td>
-                  <td><Badge value={o.status} /></td><td>{o.files_modified.length}</td><td className="text-bad">{o.error}</td>
+                  <td><Badge value={o.status} /></td><td title={o.files_modified.map((f) => f.path).join('\n')}>{o.files_modified.length}</td><td className="text-bad">{o.error}</td>
                 </tr>
               ))}
             </tbody>
@@ -74,7 +70,7 @@ function Manager({ game }: { game: Game }) {
   )
 }
 
-export function ChangeList({ game }: { game: Game }) {
+function ChangeList({ game }: { game: Game }) {
   const [full, setFull] = useState(false)
   const [marked, setMarked] = useState<string[]>([])
   const [compare, setCompare] = useState<Compare>()

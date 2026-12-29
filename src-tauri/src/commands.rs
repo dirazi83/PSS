@@ -3,7 +3,7 @@
 
 use base64::Engine as _;
 use ps5pkg_core::app::{AddResult, App, LibraryGame, Settings, Spec};
-use ps5pkg_core::db::{LogEntry, Package};
+use ps5pkg_core::db::LogEntry;
 use ps5pkg_core::engine::EngineKind;
 use ps5pkg_core::fsutil::Ctx;
 use ps5pkg_core::workspace::{self, Change, Compare, Preview, Restore};
@@ -225,11 +225,6 @@ pub async fn clear_history(app: AppState<'_>) -> Reply<()> {
 }
 
 #[tauri::command]
-pub async fn dashboard(app: AppState<'_>) -> Reply<Value> {
-    blocking(&app, |app| app.dashboard()).await
-}
-
-#[tauri::command]
 pub async fn logs(
     app: AppState<'_>,
     title_id: String,
@@ -238,11 +233,6 @@ pub async fn logs(
     errors_only: bool,
 ) -> Reply<Vec<LogEntry>> {
     blocking(&app, move |app| app.db.logs(&title_id, &operation, &search, errors_only, 1000)).await
-}
-
-#[tauri::command]
-pub async fn packages(app: AppState<'_>) -> Reply<Vec<Package>> {
-    blocking(&app, |app| app.db.packages()).await
 }
 
 #[tauri::command]

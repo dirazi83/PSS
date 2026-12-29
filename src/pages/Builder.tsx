@@ -1,13 +1,9 @@
 import { useState } from 'react'
 import { api, ENGINE_NAMES, type BuildOptions, type EngineKind, type Game } from '../api'
-import { Badge, Button, bytes, confirmAction, Facts, ForGame, Loading, Notice, Panel, pickFolder, useLoad, useQueue, useShell } from '../ui'
+import { Badge, Button, bytes, confirmAction, Facts, Loading, Notice, Panel, pickFolder, useLoad, useQueue, useShell } from '../ui'
 import { LogTable } from './Logs'
 
-export default function Builder() {
-  return <ForGame>{(game) => <Form game={game} />}</ForGame>
-}
-
-function Form({ game }: { game: Game }) {
+export default function Builder({ game }: { game: Game }) {
   const { go } = useShell()
   const queue = useQueue()
   const [options, setOptions] = useState<BuildOptions>({

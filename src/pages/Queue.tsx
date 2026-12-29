@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { api } from '../api'
 import { Badge, Bar, Button, confirmAction, Empty, Loading, Notice, Panel, useAction, useLoad, useShell, when, words } from '../ui'
-import { LogTable } from './Logs'
+import Logs from './Logs'
 
 export default function Queue() {
   const { progress } = useShell()
   const act = useAction()
   const queue = useLoad(api.jobs, [])
-  const [logFor, setLogFor] = useState<number>()
+  const [search, setSearch] = useState('')
   if (!queue.data) return <Loading error={queue.error} loading={queue.loading} />
   const { paused, jobs } = queue.data
   const queued = jobs.filter((j) => j.status === 'queued').length
@@ -54,7 +54,7 @@ export default function Queue() {
                     <div className="flex justify-end gap-1">
                       {['queued', 'running'].includes(job.status) && <Button tone="danger" onClick={() => act(() => api.cancelJob(job.id))}>Cancel</Button>}
                       {['failed', 'cancelled', 'interrupted'].includes(job.status) && <Button onClick={() => act(() => api.retryJob(job.id), 'Queued again')}>Retry</Button>}
-                      <Button onClick={() => setLogFor(job.id)}>Log</Button>
+                      <Button onClick={() => setSearch(`job-${job.id}`)}>Log</Button>
                     </div>
                   </td>
                 </tr>
@@ -63,7 +63,7 @@ export default function Queue() {
           </table>
         )}
       </Panel>
-      {logFor !== undefined && <LogTable key={logFor} search={`job-${logFor}`} />}
+      <Logs search={search} setSearch={setSearch} />
     </div>
   )
 }

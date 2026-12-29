@@ -1,16 +1,7 @@
-import { api, type Game, type WorkspaceView } from '../api'
-import { Badge, Button, bytes, confirmAction, Empty, ForGame, Loading, Notice, Panel, pickFolder, reveal, useLoad, useQueue, when } from '../ui'
+import { type Game, type WorkspaceView } from '../api'
+import { Badge, Button, bytes, confirmAction, Empty, Notice, Panel, pickFolder, reveal, useQueue, when } from '../ui'
 
-export default function Backups() {
-  return <ForGame>{(game) => <Manager game={game} />}</ForGame>
-}
-
-function Manager({ game }: { game: Game }) {
-  const view = useLoad(() => api.workspace(game.id), [game.id])
-  return view.data ? <BackupTable game={game} view={view.data} /> : <Loading error={view.error} loading={view.loading} />
-}
-
-export function BackupTable({ game, view }: { game: Game; view: WorkspaceView }) {
+export default function Backups({ game, view }: { game: Game; view: WorkspaceView }) {
   const queue = useQueue()
   return (
     <>

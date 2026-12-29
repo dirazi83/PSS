@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button, SearchField, SegmentedControl, TextField } from 'open-glass-ui'
 import { listen, open, save } from '../platform'
 import { studio, type Console as Found, type Install, type InstallMethod, type Pkg, type Planned } from '../studio'
-import { Badge, Bar, bytes, confirmAction, Empty, Facts, Notice, Panel, pickFolder, reveal, useDrop, useScan, useShell } from '../ui'
+import { Badge, Bar, bytes, confirmAction, Empty, Facts, FolderChips, inside, lastPart, Notice, Panel, pickFolder, reveal, type Sort, SortHeader, useDrop, useJump, useScan, useShell } from '../ui'
 
 const CONSOLES = ['All', 'PS4', 'PS5'] as const
 const KINDS = ['All', 'Game', 'Update', 'DLC'] as const
@@ -30,16 +30,13 @@ const INSTALL_BADGES: Record<Install['state'], [string, string]> = {
   working: ['running', 'Installing'], done: ['completed', 'Done'], sent: ['unchanged', 'Sent'], failed: ['failed', 'Failed'],
 }
 
-const inside = (path: string, folder: string) => path === folder || [`/`, `\\`].some((slash) => path.startsWith(folder.replace(/[/\\]$/, '') + slash))
-const lastPart = (path: string) => path.split(/[/\\]/).filter(Boolean).pop() ?? path
-
 export default function PkgManager() {
   const { notify } = useShell()
   const [folders, setFolders] = useState<string[]>([])
   const [device, setDevice] = useState<Console>('All')
   const [kind, setKind] = useState<Kind>('All')
   const [search, setSearch] = useState('')
-  const [sort, setSort] = useState<{ by: keyof Pkg; down: boolean }>({ by: 'title', down: false })
+  const [sort, setSort] = useState<Sort<keyof Pkg>>({ by: 'title', down: false })
   const [selectedPath, setSelected] = useState<string>()
   const [cover, setCover] = useState<string | null>(null)
   const { packages, setPackages, scanning, found, scan, stop } = useScan()
@@ -139,19 +136,7 @@ export default function PkgManager() {
       })
   }, [onDevice, kind, search, sort])
 
-  // Typing a letter jumps to the first package that starts with it, as in Finder.
-  useEffect(() => {
-    const jump = (e: KeyboardEvent) => {
-      const typing = (e.target as Element).closest?.('input:not([type=checkbox]), select, textarea, [contenteditable]')
-      if (typing || e.metaKey || e.ctrlKey || e.altKey || e.key.length !== 1 || e.key === ' ' || !list.current?.offsetParent) return
-      const index = rows.findIndex((p) => (renaming ? lastPart(p.path) : p.title).toLowerCase().startsWith(e.key.toLowerCase()))
-      if (index < 0) return
-      setSelected(rows[index].path)
-      list.current.querySelectorAll('tbody tr')[index].scrollIntoView({ block: 'start' })
-    }
-    window.addEventListener('keydown', jump)
-    return () => window.removeEventListener('keydown', jump)
-  }, [rows, renaming])
+  useJump(list, rows.map((p) => (renaming ? lastPart(p.path) : p.title)), (index) => setSelected(rows[index].path))
 
   // Only what the filters show is ever renamed.
   const planned = rows.flatMap((p) => plan.get(p.path) ?? [])
@@ -266,12 +251,7 @@ export default function PkgManager() {
   return (
     <div className="flex h-full flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        {folders.map((folder) => (
-          <span key={folder} title={folder} className="flex h-6 max-w-64 items-center gap-1.5 rounded-[7px] bg-panel pr-1 pl-2.5">
-            <span className="truncate">{lastPart(folder)}</span>
-            <button type="button" className="px-1 text-muted disabled:opacity-40" aria-label={`Remove ${folder} from the list`} disabled={scanning || busy} onClick={() => remove(folder)}>×</button>
-          </span>
-        ))}
+        <FolderChips folders={folders} disabled={scanning || busy} onRemove={remove} />
         <Button disabled={scanning || busy} onClick={async () => {
           const chosenFolder = await pickFolder('Choose a folder of PS4 or PS5 .pkg files')
           if (chosenFolder) add([chosenFolder])
@@ -396,13 +376,7 @@ export default function PkgManager() {
                   </tr>
                 ) : (
                   <tr>
-                    {COLUMNS.map(([key, label, extra]) => (
-                      <th key={key} className={extra} aria-sort={sort.by === key ? (sort.down ? 'descending' : 'ascending') : undefined}>
-                        <button type="button" className="whitespace-nowrap hover:text-ink" onClick={() => setSort({ by: key, down: sort.by === key && !sort.down })}>
-                          {label} {sort.by === key && (sort.down ? '↓' : '↑')}
-                        </button>
-                      </th>
-                    ))}
+                    {COLUMNS.map(([key, label, extra]) => <SortHeader key={key} by={key} label={label} className={extra} sort={sort} onSort={setSort} />)}
                   </tr>
                 )}
               </thead>

@@ -199,6 +199,7 @@ tbody tr[data-selected] td {
   color: var(--color-muted);
   font-size: 11px;
   font-weight: 500;
+  white-space: nowrap;
 }
 
 .studio .ogui-badge[data-tone='positive'] { color: var(--color-good); }

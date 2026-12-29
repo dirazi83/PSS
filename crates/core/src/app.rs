@@ -5,6 +5,7 @@ use crate::backup::{self, GameDirs, Place};
 use crate::db::{Db, Game, Job, LogEntry};
 use crate::engine::{Engine, EngineKind};
 use crate::fsutil::{self, Ctx, Event};
+use crate::scanner::GameInfo;
 use crate::workspace::{self, Restore};
 use crate::{backport, cleanup, package, scanner};
 use anyhow::{anyhow, bail, Context, Result};
@@ -134,6 +135,8 @@ pub struct GameStatus {
     pub target_sdk: Option<u8>,
     pub package: &'static str,
     pub needs_recovery: bool,
+    /// The game folder is gone, or its drive is not connected.
+    pub missing: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -169,6 +172,11 @@ pub struct App {
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The ID alone is not enough: SQLite gives a removed game's ID to the next one added.
+fn belongs(package: &crate::db::Package, game: &Game) -> bool {
+    package.game_id == game.id && package.key == game.key
 }
 
 impl App {
@@ -295,6 +303,9 @@ impl App {
         }
         let found: Vec<&PathBuf> =
             found.iter().filter(|p| !library.as_ref().is_some_and(|l| fsutil::overlaps(p, l))).collect();
+        // A quick scan must not throw away what a full scan of the same version took minutes to read.
+        let measured: HashMap<String, GameInfo> =
+            self.db.games()?.into_iter().filter(|g| g.info.measured).map(|g| (g.info.path.clone(), g.info)).collect();
         // Folders on a network share are slow one at a time, so several are read at once.
         let next = AtomicUsize::new(0);
         let done = AtomicUsize::new(0);
@@ -308,6 +319,16 @@ impl App {
                         break;
                     }
                     let outcome = scanner::analyze_quick(path, ctx)
+                        .map(|info| match measured.get(&info.path) {
+                            Some(old) if old.version == info.version && old.sdk_major == info.sdk_major => GameInfo {
+                                measured: true,
+                                size: old.size,
+                                file_count: old.file_count,
+                                executables: old.executables.clone(),
+                                ..info
+                            },
+                            _ => info,
+                        })
                         .and_then(|info| self.db.upsert_game(&backup::game_key(&info), &info, &fsutil::now()))
                         .map_err(|error| format!("{}: {error:#}", path.display()));
                     lock(&outcomes).push((index, outcome));
@@ -362,8 +383,9 @@ impl App {
                 None => "none",
             },
             target_sdk: mark.map(|m| m.target_sdk),
-            package: if packages.iter().any(|p| p.game_id == game.id && p.exists) { "verified" } else { "none" },
+            package: if packages.iter().any(|p| belongs(p, game) && p.exists) { "verified" } else { "none" },
             needs_recovery: backup == "interrupted" || ws.is_some_and(|w| w.unresolved().is_some()),
+            missing: !source.is_dir(),
         }
     }
 
@@ -381,7 +403,7 @@ impl App {
     pub fn workspace_view(&self, game_id: i64) -> Result<Value> {
         let game = self.db.game(game_id)?;
         let dirs = self.dirs(&game);
-        let packages: Vec<_> = self.db.packages()?.into_iter().filter(|p| p.game_id == game_id).collect();
+        let packages: Vec<_> = self.db.packages()?.into_iter().filter(|p| belongs(p, &game)).collect();
         let status = self.status(&game, &packages);
         let (working, working_error) = match workspace::exists(&dirs).then(|| workspace::open(&dirs)) {
             None => (Value::Null, None),
@@ -428,22 +450,6 @@ impl App {
         }))
     }
 
-    pub fn dashboard(&self) -> Result<Value> {
-        let games = self.library()?;
-        let count = |f: &dyn Fn(&GameStatus) -> bool| games.iter().filter(|g| f(&g.status)).count();
-        Ok(json!({
-            "games": games.len(),
-            "backed_up": count(&|s| s.backup == "verified"),
-            "backported": count(&|s| s.backport == "backported"),
-            "ready": count(&|s| s.backport == "backported" && !s.needs_recovery),
-            "packages": self.db.packages()?.len(),
-            "failed": self.db.count_jobs("failed")?,
-            "needs_recovery": count(&|s| s.needs_recovery),
-            "interrupted_jobs": self.db.count_jobs("interrupted")?,
-            "recent": self.db.jobs(8)?,
-        }))
-    }
-
     /// Packages of this game that were verified when built from this folder.
     fn packages_of(&self, game: &Game) -> Result<Vec<crate::db::Package>> {
         let dirs = self.dirs(game);
@@ -451,7 +457,7 @@ impl App {
             .db
             .packages()?
             .into_iter()
-            .filter(|p| p.game_id == game.id && p.exists && p.report["status"] == "verified")
+            .filter(|p| belongs(p, game) && p.exists && p.report["status"] == "verified")
             .filter(|p| {
                 p.report["source_path"].as_str() == Some(game.info.path.as_str())
                     || p.report["backup_id"]

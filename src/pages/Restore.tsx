@@ -1,10 +1,7 @@
 import { useState } from 'react'
 import { api, type Game, type Restore as Mode } from '../api'
-import { Button, confirmAction, Empty, ForGame, Loading, Notice, Panel, useLoad, useQueue, useShell, when, words } from '../ui'
-
-export default function Restore() {
-  return <ForGame>{(game) => <Manager game={game} />}</ForGame>
-}
+import { Button, confirmAction, Empty, Loading, Notice, Panel, useLoad, useQueue, when, words } from '../ui'
+import type { ToolProps } from './GameTools'
 
 /** Shows exactly what a restore would do, then asks for confirmation. */
 export function PreviewPanel({ game, restore, onClose }: { game: Game; restore: Mode; onClose: () => void }) {
@@ -50,8 +47,7 @@ export function PreviewPanel({ game, restore, onClose }: { game: Game; restore: 
   )
 }
 
-function Manager({ game }: { game: Game }) {
-  const { go } = useShell()
+export default function Restore({ game, show }: ToolProps) {
   const queue = useQueue()
   const view = useLoad(() => api.workspace(game.id), [game.id])
   const [mode, setMode] = useState<Mode>()
@@ -82,7 +78,7 @@ function Manager({ game }: { game: Game }) {
         </Panel>
         <Panel title="Restore selected files">
           <p className="mb-3 text-muted">Pick one or more modified files and restore only those.</p>
-          <Button onClick={() => go('modifications')}>Choose files</Button>
+          <Button onClick={() => show('Changes')}>Choose files</Button>
         </Panel>
       </div>
       {mode && <PreviewPanel key={JSON.stringify(mode)} game={game} restore={mode} onClose={() => setMode(undefined)} />}

@@ -5,15 +5,14 @@ import { Badge, Button, Empty, Loading, Panel, useAction, useShell, when, words 
 
 const OPERATIONS = ['backup', 'verify_backup', 'discard_partial', 'create_working', 'reset_working', 'backport', 'overlay', 'snapshot', 'restore', 'recover', 'export_original', 'build', 'verify_package']
 
-export default function Logs() {
+export default function Logs({ search, setSearch }: { search: string; setSearch: (text: string) => void }) {
   const { games } = useShell()
   const act = useAction()
   const [titleId, setTitleId] = useState('')
   const [operation, setOperation] = useState('')
-  const [search, setSearch] = useState('')
   const [errorsOnly, setErrorsOnly] = useState(false)
   return (
-    <div className="space-y-4">
+    <>
       <div className="flex flex-wrap items-center gap-2">
         <select aria-label="Filter by game" value={titleId} onChange={(e) => setTitleId(e.target.value)}>
           <option value="">All games</option>
@@ -37,7 +36,7 @@ export default function Logs() {
         </Button>
       </div>
       <LogTable titleId={titleId} operation={operation} search={search} errorsOnly={errorsOnly} />
-    </div>
+    </>
   )
 }
 

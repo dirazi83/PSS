@@ -181,8 +181,6 @@ pub fn run(app: &Arc<App>, command: &str, args: &Value) -> Result<Value> {
             Ok(json!(null))
         }
 
-        "dashboard" => Ok(app.dashboard()?),
-
         "logs" => {
             let title_id = get::<String>(args, "title_id")?;
             let operation = get::<String>(args, "operation")?;
@@ -190,8 +188,6 @@ pub fn run(app: &Arc<App>, command: &str, args: &Value) -> Result<Value> {
             let errors_only = get::<bool>(args, "errors_only")?;
             Ok(json!(app.db.logs(&title_id, &operation, &search, errors_only, 1000)?))
         }
-
-        "packages" => Ok(json!(app.db.packages()?)),
 
         "set_console_result" => {
             let package_id = get::<i64>(args, "package_id")?;

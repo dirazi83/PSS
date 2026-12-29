@@ -1,26 +1,16 @@
 import { getCurrentWebview } from '@tauri-apps/api/webview'
 import {
-  Archive, ArrowDownToLine, Boxes, FileArchive, FilePen, FolderPlus, Gamepad2, Hammer, Info, LayoutGrid, ListOrdered, Package, PanelLeft, Radio, RotateCcw,
-  Network, ScrollText, Settings as SettingsIcon, type LucideIcon,
+  FileArchive, Gamepad2, Info, ListOrdered, Network, Package, PanelLeft, Radio, Settings as SettingsIcon, type LucideIcon,
 } from 'lucide-react'
-import { isMac, isTauri, listen, open } from './platform'
+import { isMac, isTauri, listen } from './platform'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, type Game } from './api'
-import Backport from './pages/Backport'
-import Backups from './pages/Backups'
-import Builder from './pages/Builder'
 import Compressor from './pages/Compressor'
-import Dashboard from './pages/Dashboard'
 import ExploitHost from './pages/ExploitHost'
 import FtpClient from './pages/FtpClient'
-import GameDetails from './pages/GameDetails'
-import Library from './pages/Library'
-import Logs from './pages/Logs'
-import Modifications from './pages/Modifications'
-import Packages from './pages/Packages'
+import Games from './pages/Games'
 import PkgManager from './pages/PkgManager'
 import Queue from './pages/Queue'
-import Restore from './pages/Restore'
 import Settings, { About } from './pages/Settings'
 import { Bar, ShellContext, type Page, type Shell, words } from './ui'
 
@@ -30,16 +20,8 @@ const GROUPS: [string, [Page, string, LucideIcon, string?][]][] = [
     ['pkg', 'PKG Manager', Package, '1'],
   ]],
   ['PS5 Games', [
-    ['dashboard', 'Dashboard', LayoutGrid, '7'],
-    ['library', 'Game Library', Gamepad2],
-    ['backport', 'Backport', ArrowDownToLine],
-    ['modifications', 'Modifications', FilePen],
-    ['backups', 'Backup Manager', Archive],
-    ['restore', 'Restore Manager', RotateCcw],
-    ['builder', 'FPKG Builder', Hammer],
-    ['queue', 'Build Queue', ListOrdered],
-    ['packages', 'Package Manager', Boxes],
-    ['logs', 'Logs', ScrollText],
+    ['games', 'Game Manager', Gamepad2, '7'],
+    ['queue', 'Queue & Logs', ListOrdered],
   ]],
   ['Console', [
     ['exploit', 'Exploit Host', Radio],
@@ -52,25 +34,19 @@ const GROUPS: [string, [Page, string, LucideIcon, string?][]][] = [
   ]],
 ]
 const NAV = GROUPS.flatMap(([, pages]) => pages)
-const KEPT: Page[] = ['pkg']
+const KEPT: Page[] = ['pkg', 'games']
 
 const PAGES: Record<Page, () => React.ReactNode> = {
-  pkg: PkgManager, dashboard: Dashboard, library: Library, game: GameDetails, backport: Backport, modifications: Modifications,
-  backups: Backups, restore: Restore, builder: Builder, queue: Queue, packages: Packages, logs: Logs, exploit: ExploitHost, ftp: FtpClient, compressor: Compressor,
-  settings: Settings, about: About,
+  pkg: PkgManager, games: Games, queue: Queue, exploit: ExploitHost, ftp: FtpClient, compressor: Compressor, settings: Settings, about: About,
 }
 
 export default function App() {
   const [page, setPage] = useState<Page>('pkg')
-  const [selected, setSelected] = useState<number | null>(null)
   const [games, setGames] = useState<Game[]>([])
   const [tick, setTick] = useState(0)
   const [notices, setNotices] = useState<{ id: number; message: string; tone: 'good' | 'bad' }[]>([])
   const [progress, setProgress] = useState<Shell['progress']>({})
   const [running, setRunning] = useState<{ id: number; kind: string; key: string }[]>([])
-  const [scanning, setScanning] = useState(false)
-  const [scan, setScan] = useState<{ done: number; total: number }>()
-
   const [navOpen, setNavOpen] = useState(true)
   const drops: Shell['drops'] = useRef({})
   const current = useRef(page)
@@ -97,33 +73,6 @@ export default function App() {
     if (tone === 'good') setTimeout(() => setNotices((list) => list.filter((n) => n.id !== id)), 4000)
   }, [])
 
-  const add = useCallback(
-    async (paths: string[]) => {
-      if (!paths.length) return
-      setScanning(true)
-      setScan(undefined)
-      try {
-        const result = await api.addFolders(paths)
-        if (result.added.length) notify(`Added or updated ${result.added.length} game(s)`)
-        result.errors.forEach((error) => notify(error, 'bad'))
-        if (result.added.length === 1) setSelected(result.added[0])
-        if (result.added.length) setPage('library')
-      } catch (error) {
-        notify(String(error), 'bad')
-      } finally {
-        setScanning(false)
-        setScan(undefined)
-        refresh()
-      }
-    },
-    [notify, refresh],
-  )
-
-  const addFolders = useCallback(async () => {
-    const chosen = await open({ directory: true, multiple: true, title: 'Choose game folders, or a folder that contains them' })
-    if (chosen) await add(Array.isArray(chosen) ? chosen : [chosen])
-  }, [add])
-
   useEffect(() => {
     api.library().then(setGames, (e) => notify(String(e), 'bad'))
     api.jobs().then(({ jobs }) => setRunning(jobs.filter((j) => j.status === 'running')), () => {})
@@ -132,7 +81,6 @@ export default function App() {
   useEffect(() => {
     const stops: Promise<() => void>[] = [
       listen('queue-changed', refresh),
-      listen<{ done: number; total: number }>('scan-progress', ({ payload }) => setScan(payload)),
       listen<{ job_id: number; done: number; total: number; current: string }>('progress', ({ payload }) =>
         setProgress((all) => ({ ...all, [payload.job_id]: payload })),
       ),
@@ -141,27 +89,22 @@ export default function App() {
       stops.push(getCurrentWebview().onDragDropEvent(({ payload }) => {
         if (payload.type !== 'drop' || !payload.paths.length) return
         const own = drops.current[current.current]
-        if (own) own(payload.paths)
-        else add(payload.paths)
+        if (!own) setPage('games')
+        ;(own ?? drops.current.games)?.(payload.paths)
       }))
     }
     return () => stops.forEach((stop) => stop.then((off) => off()))
-  }, [add, refresh])
+  }, [refresh])
 
   const shell: Shell = useMemo(
     () => ({
-      tick, refresh, games, selected, notify, addFolders, progress, drops,
-      select: setSelected,
-      go: (next, gameId) => {
-        if (gameId !== undefined) setSelected(gameId)
-        setPage(next)
-      },
+      tick, refresh, games, notify, progress, drops, go: setPage,
     }),
-    [tick, refresh, games, selected, notify, addFolders, progress],
+    [tick, refresh, games, notify, progress],
   )
 
   const Current = PAGES[page]
-  const title = NAV.find(([id]) => id === page)?.[1] ?? 'Game'
+  const title = NAV.find(([id]) => id === page)?.[1]
 
   return (
     <ShellContext.Provider value={shell}>
@@ -175,7 +118,7 @@ export default function App() {
                 <div key={group} className="mb-4">
                   <h2 className="mb-1 px-2 text-xs font-semibold text-muted">{group}</h2>
                   {pages.map(([id, label, Icon, digit]) => {
-                    const active = page === id || (page === 'game' && id === 'library')
+                    const active = page === id
                     return (
                       <button
                         key={id}
@@ -202,12 +145,6 @@ export default function App() {
               <PanelLeft size={17} strokeWidth={1.75} aria-hidden />
             </button>
             <h1 data-tauri-drag-region className="min-w-0 flex-1 truncate text-[15px] font-bold">{title}</h1>
-            {!kept && (
-              <button type="button" className="tool" onClick={addFolders} disabled={scanning}>
-                <FolderPlus size={17} strokeWidth={1.75} aria-hidden />
-                {scanning ? (scan ? `Scanning ${scan.done} / ${scan.total}…` : 'Scanning…') : 'Add game folder…'}
-              </button>
-            )}
           </header>
           <main className="flex-1 overflow-auto p-5 select-text">
             {/* These keep their scan and choices while another section is open. */}

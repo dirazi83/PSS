@@ -1,13 +1,10 @@
 import { useEffect, useState } from 'react'
-import { api, type BackportReport, type Game, type Plan } from '../api'
-import { Badge, Button, confirmAction, Empty, ForGame, Loading, Notice, Panel, pickFolder, reveal, useLoad, useQueue, useShell, when, words } from '../ui'
+import { api, type BackportReport, type Plan } from '../api'
+import { Badge, Button, confirmAction, Empty, Loading, Notice, Panel, pickFolder, reveal, useLoad, useQueue, useShell, when, words } from '../ui'
+import type { ToolProps } from './GameTools'
 
-export default function Backport() {
-  return <ForGame>{(game) => <Setup game={game} />}</ForGame>
-}
-
-function Setup({ game }: { game: Game }) {
-  const { tick, go } = useShell()
+export default function Backport({ game, show }: ToolProps) {
+  const { tick } = useShell()
   const queue = useQueue()
   const [target, setTarget] = useState(4)
   const [fakelib, setFakelib] = useState<string | null>(null)
@@ -45,7 +42,7 @@ function Setup({ game }: { game: Game }) {
     <>
       {unresolved && (
         <Notice tone="bad">
-          Operation “{words(unresolved.operation)}” did not finish. <button className="underline" onClick={() => go('restore')}>Recover it</button> first.
+          Operation “{words(unresolved.operation)}” did not finish. <button className="underline" onClick={() => show('Restore')}>Recover it</button> first.
         </Notice>
       )}
       <Panel title="Options" actions={<Button tone="primary" disabled={blocked} onClick={start}>Start backport</Button>}>

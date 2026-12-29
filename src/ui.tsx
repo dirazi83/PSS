@@ -7,19 +7,15 @@ import { api, type Game, type Spec } from './api'
 import { studio, type Pkg } from './studio'
 
 export type Page =
-  | 'pkg' | 'dashboard' | 'library' | 'game' | 'backport' | 'modifications' | 'backups' | 'restore'
-  | 'builder' | 'queue' | 'packages' | 'logs' | 'exploit' | 'ftp' | 'compressor' | 'settings' | 'about'
+  | 'pkg' | 'games' | 'queue' | 'exploit' | 'ftp' | 'compressor' | 'settings' | 'about'
 
 export interface Shell {
   /** Increments whenever the queue changes, so views reload. */
   tick: number
   refresh: () => void
   games: Game[]
-  selected: number | null
-  select: (id: number | null) => void
-  go: (page: Page, gameId?: number) => void
+  go: (page: Page) => void
   notify: (message: string, tone?: 'good' | 'bad') => void
-  addFolders: () => Promise<void>
   progress: Record<number, { done: number; total: number; current: string }>
   /** Pages that handle files dropped on the window themselves. */
   drops: RefObject<Partial<Record<Page, (paths: string[]) => void>>>
@@ -72,7 +68,7 @@ export function useQueue() {
   return (gameIds: number[], spec: Spec) => act(() => api.enqueue(gameIds, spec), 'Added to the queue')
 }
 
-/** Sends files dropped on the window to this page instead of the game library. */
+/** Sends files dropped on the window to this page instead of the Game Manager. */
 export function useDrop(page: Page, handler: (paths: string[]) => void) {
   const { drops } = useShell()
   useEffect(() => {
@@ -280,39 +276,47 @@ export function GameIcon({ game, size = 56 }: { game: { id: number; info: { has_
   )
 }
 
-export function GamePicker() {
-  const { games, selected, select } = useShell()
+export const inside = (path: string, folder: string) => path === folder || [`/`, `\\`].some((slash) => path.startsWith(folder.replace(/[/\\]$/, '') + slash))
+export const lastPart = (path: string) => path.split(/[/\\]/).filter(Boolean).pop() ?? path
+
+export function FolderChips({ folders, disabled, onRemove }: { folders: string[]; disabled: boolean; onRemove: (folder: string) => void }) {
+  return folders.map((folder) => (
+    <span key={folder} title={folder} className="flex h-6 max-w-64 items-center gap-1.5 rounded-[7px] bg-panel pr-1 pl-2.5">
+      <span className="truncate">{lastPart(folder)}</span>
+      <button type="button" className="px-1 text-muted disabled:opacity-40" aria-label={`Remove ${folder} from the list`} disabled={disabled} onClick={() => onRemove(folder)}>×</button>
+    </span>
+  ))
+}
+
+export interface Sort<K> {
+  by: K
+  down: boolean
+}
+
+/** A column title that sorts the list; clicking it again turns the order around. */
+export function SortHeader<K>({ by, label, sort, onSort, className }: { by: K; label: string; sort: Sort<K>; onSort: (sort: Sort<K>) => void; className?: string }) {
+  const active = sort.by === by
   return (
-    <label className="flex items-center gap-2">
-      <span className="text-muted">Game</span>
-      <select className="min-w-72" value={selected ?? ''} onChange={(e) => select(e.target.value ? Number(e.target.value) : null)}>
-        <option value="">Choose a game…</option>
-        {games.map((game) => (
-          <option key={game.id} value={game.id}>
-            {game.info.title} · {game.key} {game.info.version ?? ''}
-          </option>
-        ))}
-      </select>
-    </label>
+    <th className={className} aria-sort={active ? (sort.down ? 'descending' : 'ascending') : undefined}>
+      <button type="button" className="whitespace-nowrap hover:text-ink" onClick={() => onSort({ by, down: active && !sort.down })}>
+        {label} {active && (sort.down ? '↓' : '↑')}
+      </button>
+    </th>
   )
 }
 
-/** Wraps pages that work on the selected game. */
-export function ForGame({ children }: { children: (game: Game) => ReactNode }) {
-  const { games, selected, go } = useShell()
-  const game = games.find((g) => g.id === selected)
-  return (
-    <div className="space-y-4">
-      <GamePicker />
-      {game ? (
-        <div key={game.id} className="space-y-4">{children(game)}</div>
-      ) : games.length ? (
-        <Empty>Choose a game to continue.</Empty>
-      ) : (
-        <Empty>
-          Your library is empty. <button className="text-accent-soft underline" onClick={() => go('library')}>Add a game folder</button>.
-        </Empty>
-      )}
-    </div>
-  )
+/** Typing a letter jumps to the first row that starts with it, as in Finder. `names` are the rows in order. */
+export function useJump(list: RefObject<HTMLElement | null>, names: string[], select: (index: number) => void) {
+  useEffect(() => {
+    const jump = (e: KeyboardEvent) => {
+      const typing = (e.target as Element).closest?.('input:not([type=checkbox]), select, textarea, [contenteditable]')
+      if (typing || e.metaKey || e.ctrlKey || e.altKey || e.key.length !== 1 || e.key === ' ' || !list.current?.offsetParent) return
+      const index = names.findIndex((name) => name.toLowerCase().startsWith(e.key.toLowerCase()))
+      if (index < 0) return
+      select(index)
+      list.current.querySelectorAll('tbody tr')[index].scrollIntoView({ block: 'start' })
+    }
+    window.addEventListener('keydown', jump)
+    return () => window.removeEventListener('keydown', jump)
+  })
 }

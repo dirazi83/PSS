@@ -54,6 +54,8 @@ export interface GameStatus {
   target_sdk: number | null
   package: 'verified' | 'none'
   needs_recovery: boolean
+  /** The game folder is gone, or its drive is not connected. */
+  missing: boolean
 }
 
 export interface Game {
@@ -271,18 +273,6 @@ export interface EngineStatus {
   info?: { engine: string; version: string | null; commit?: string; sha3?: string; runtime?: string }
 }
 
-export interface Dashboard {
-  games: number
-  backed_up: number
-  backported: number
-  ready: number
-  packages: number
-  failed: number
-  needs_recovery: number
-  interrupted_jobs: number
-  recent: Job[]
-}
-
 export const api = {
   getSettings: () => invoke<Settings>('get_settings'),
   saveSettings: (settings: Settings) => invoke<void>('save_settings', { settings }),
@@ -308,10 +298,8 @@ export const api = {
   retryJob: (jobId: number) => invoke<number>('retry_job', { jobId }),
   setPaused: (paused: boolean) => invoke<void>('set_paused', { paused }),
   clearHistory: () => invoke<void>('clear_history'),
-  dashboard: () => invoke<Dashboard>('dashboard'),
   logs: (titleId: string, operation: string, search: string, errorsOnly: boolean) =>
     invoke<LogEntry[]>('logs', { titleId, operation, search, errorsOnly }),
-  packages: () => invoke<Package[]>('packages'),
   setConsoleResult: (packageId: number, status: string, note: string) =>
     invoke<void>('set_console_result', { packageId, status, note }),
   inspectPackage: (packageId: number) => invoke<unknown>('inspect_package', { packageId }),
