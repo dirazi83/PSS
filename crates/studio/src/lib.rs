@@ -7,8 +7,10 @@ pub mod rename;
 pub use anyhow::{Error, Result};
 
 use base64::Engine as _;
+use ps5pkg_ps4_remote_install::{check, InstallMethod, Installer};
 use serde::de::DeserializeOwned;
 use serde_json::{json, Map, Value};
+use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -16,15 +18,23 @@ fn arg<T: DeserializeOwned>(args: &Value, key: &str) -> Result<T> {
     serde_json::from_value(args.get(key).cloned().unwrap_or(Value::Null)).map_err(|e| Error::msg(format!("{key}: {e}")))
 }
 
+fn console(args: &Value) -> Result<(InstallMethod, SocketAddr)> {
+    let method: InstallMethod = arg(args, "method")?;
+    let ip = arg::<String>(args, "ip")?.trim().parse::<IpAddr>();
+    let ip = ip.map_err(|_| Error::msg("Enter the console's IP address, for example 192.168.1.20."))?;
+    Ok((method, SocketAddr::new(ip, method.port())))
+}
+
 pub struct Studio {
     config: config::Config,
     /// The scan allowed to run; starting another one, or 0, stops it.
     scan: AtomicU64,
+    installer: Installer,
 }
 
 impl Studio {
     pub fn new(config: config::Config) -> Self {
-        Self { config, scan: AtomicU64::new(0) }
+        Self { config, scan: AtomicU64::new(0), installer: Installer::default() }
     }
 
     /// The one command table behind both the desktop app and the web server. Blocks.
@@ -66,6 +76,20 @@ impl Studio {
                     Path::new(&arg::<String>(args, "destination")?),
                     &arg::<Vec<Vec<String>>>(args, "rows")?,
                 )?;
+                Value::Null
+            }
+            "install_check" => {
+                check(console(args)?.1)?;
+                Value::Null
+            }
+            "install" => {
+                let (method, address) = console(args)?;
+                json!(self.installer.run(method, address, &arg::<Vec<PathBuf>>(args, "paths")?, &|update| {
+                    emit("pkg-install", json!(update))
+                })?)
+            }
+            "install_stop" => {
+                self.installer.stop();
                 Value::Null
             }
             other => anyhow::bail!("unknown command `{other}`"),

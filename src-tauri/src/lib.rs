@@ -91,8 +91,6 @@ pub fn run() {
             exploit_host::eh_dns_compile_records,
             exploit_host::eh_http_start,
             exploit_host::eh_http_stop,
-            exploit_host::eh_install,
-            exploit_host::eh_pkg_alias_url,
             ftp::ftp_connect,
             ftp::ftp_disconnect,
             ftp::ftp_list,

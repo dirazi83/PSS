@@ -27,6 +27,16 @@ export interface Planned {
   status: 'unchanged' | 'rename' | 'conflict'
 }
 
+export type InstallMethod = 'ps4_rpi' | 'ps5_dpi_v2' | 'ps5_dpi_v1'
+
+export interface Install {
+  path: string
+  /** `sent`: the console has it, but the result is unknown. */
+  state: 'working' | 'done' | 'sent' | 'failed'
+  percent: number
+  message: string
+}
+
 const call = <T>(command: string, args: Record<string, unknown> = {}) => invoke<T>('studio', { command, args })
 
 export const studio = {
@@ -39,5 +49,9 @@ export const studio = {
   planRename: (packages: Pkg[], template: string, dashes: boolean) => call<Planned[]>('rename_plan', { packages, template, dashes }),
   applyRename: (items: { path: string; new_name: string }[]) =>
     call<{ path: string; new_path: string | null; error: string | null }[]>('rename_apply', { items }),
+  checkConsole: (method: InstallMethod, ip: string) => call<null>('install_check', { method, ip }),
+  /** One at a time; resolves when all are dealt with. Progress arrives as `pkg-install` events. */
+  install: (method: InstallMethod, ip: string, paths: string[]) => call<Install[]>('install', { method, ip, paths }),
+  stopInstall: () => call<null>('install_stop'),
   exportCsv: (destination: string, rows: string[][]) => call<null>('csv_export', { destination, rows }),
 }

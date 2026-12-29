@@ -1,10 +1,8 @@
-//! PS4/PS5 Remote PKG installer + folder HTTP server.
+//! PS4/PS5 remote package installer + folder HTTP server, ported from
+//! `playstation_studio/ps4_manager/remote_install.py`. The console is told a URL
+//! and downloads the package from [`FolderHttpServer`].
 //!
-//! Ported from `playstation_studio/ps4_manager/remote_install.py`. Replaces
-//! the Python ThreadingHTTPServer + urllib clients with axum + ureq so this
-//! runs inside the Tauri Rust process instead of a sidecar Python interpreter.
-//!
-//! Three install protocols are supported, matching the Python original:
+//! Three install protocols are supported:
 //!
 //! * **PS4 Remote PKG Installer** (flatz) — JSON API on port 12800, with
 //!   task-progress polling. Install replies use Python-literal syntax
@@ -13,10 +11,9 @@
 //! * **PS5 · etaHEN DPI v1** — raw-TCP JSON on port 9090.
 
 pub mod client;
+pub mod queue;
 pub mod server;
 
-pub use client::{
-    install_dpi_v1, install_dpi_v2, install_ps4_rpi, parse_rpi, pkg_alias_url, InstallEvent, InstallMethod,
-    InstallResult, DPI_V1_PORT, DPI_V2_PORT, PS4_API_PORT,
-};
+pub use client::{check, parse_rpi, InstallMethod};
+pub use queue::Installer;
 pub use server::{FolderHttpServer, ServerEvent};

@@ -7,6 +7,7 @@ license = "GPL-3.0-or-later"
 [dependencies]
 anyhow = "1.0.105"
 base64 = "0.23.1"
+ps5pkg-ps4-remote-install = { path = "../ps4-remote-install" }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.154", features = ["preserve_order"] }
 walkdir = "2.5.1"

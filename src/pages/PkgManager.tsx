@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button, SearchField, SegmentedControl, TextField } from 'open-glass-ui'
-import { open, save } from '../platform'
-import { studio, type Pkg, type Planned } from '../studio'
-import { Badge, bytes, confirmAction, Empty, Facts, Notice, Panel, pickFolder, reveal, useDrop, useScan, useShell } from '../ui'
+import { listen, open, save } from '../platform'
+import { studio, type Install, type InstallMethod, type Pkg, type Planned } from '../studio'
+import { Badge, Bar, bytes, confirmAction, Empty, Facts, Notice, Panel, pickFolder, reveal, useDrop, useScan, useShell } from '../ui'
 
 const CONSOLES = ['All', 'PS4', 'PS5'] as const
 const KINDS = ['All', 'Game', 'Update', 'DLC'] as const
@@ -21,6 +21,15 @@ const COLUMNS: [keyof Pkg, string, string?][] = [
 const TOKENS = ['[TITLE]', '[TITLE_ID]', '[SIZE]', '[CATEGORY]', '[SYS_VER]', '[VER]']
 const PRESETS = ['[TITLE_ID] - [TITLE]', '[TITLE] ([TITLE_ID])', '[TITLE_ID]_[TITLE]_[VER]', '[CATEGORY] - [TITLE] - [TITLE_ID]', '[TITLE] v[VER]']
 
+const METHODS: Record<InstallMethod, string> = {
+  ps4_rpi: 'PS4 · Remote PKG Installer',
+  ps5_dpi_v2: 'PS5 · etaHEN DPI v2',
+  ps5_dpi_v1: 'PS5 · etaHEN DPI v1',
+}
+const INSTALL_BADGES: Record<Install['state'], [string, string]> = {
+  working: ['running', 'Installing'], done: ['completed', 'Done'], sent: ['unchanged', 'Sent'], failed: ['failed', 'Failed'],
+}
+
 const inside = (path: string, folder: string) => path === folder || [`/`, `\\`].some((slash) => path.startsWith(folder.replace(/[/\\]$/, '') + slash))
 const lastPart = (path: string) => path.split(/[/\\]/).filter(Boolean).pop() ?? path
 
@@ -36,7 +45,8 @@ export default function PkgManager() {
   const { packages, setPackages, scanning, found, scan, stop } = useScan()
   const selected = packages.find((p) => p.path === selectedPath)
 
-  const [renaming, setRenaming] = useState(false)
+  const [mode, setMode] = useState<'browse' | 'rename' | 'install'>('browse')
+  const renaming = mode === 'rename'
   const [template, setTemplate] = useState(PRESETS[0])
   const [dashes, setDashes] = useState(false)
   const [plan, setPlan] = useState<Map<string, Planned>>(new Map())
@@ -44,12 +54,30 @@ export default function PkgManager() {
   const [busy, setBusy] = useState(false)
   const field = useRef<HTMLInputElement>(null)
 
+  const [ip, setIp] = useState('')
+  const [method, setMethod] = useState<InstallMethod>('ps4_rpi')
+  const [picked, setPicked] = useState<Set<string>>(new Set())
+  const [installs, setInstalls] = useState<Map<string, Install>>(new Map())
+  const [installing, setInstalling] = useState(false)
+  const [checking, setChecking] = useState(false)
+
   useEffect(() => {
     studio.config('ps4').then(
-      (c) => setFolders(Array.isArray(c.folders) ? (c.folders as string[]) : typeof c.folder === 'string' && c.folder ? [c.folder] : []),
+      (c) => {
+        setFolders(Array.isArray(c.folders) ? (c.folders as string[]) : typeof c.folder === 'string' && c.folder ? [c.folder] : [])
+        if (typeof c.ps4_ip === 'string') setIp(c.ps4_ip)
+        if (String(c.install_method) in METHODS) setMethod(c.install_method as InstallMethod)
+      },
       (e) => notify(String(e), 'bad'),
     )
   }, [notify])
+
+  useEffect(() => {
+    const stopListening = listen<Install>('pkg-install', ({ payload }) => setInstalls((all) => new Map(all).set(payload.path, payload)))
+    return () => {
+      stopListening.then((off) => off())
+    }
+  }, [])
 
   const keep = (next: string[]) => {
     setFolders(next)
@@ -140,6 +168,42 @@ export default function PkgManager() {
     }
   }
 
+  // A game goes before its updates and DLC, which need it.
+  const queue = packages.filter((p) => picked.has(p.path)).sort((a, b) => KINDS.indexOf(kindOf(a)) - KINDS.indexOf(kindOf(b)))
+  const pick = (paths: string[], on: boolean) => {
+    const next = new Set(picked)
+    for (const path of paths) on ? next.add(path) : next.delete(path)
+    setPicked(next)
+  }
+
+  const saveConsole = (values: { ps4_ip?: string; install_method?: InstallMethod }) =>
+    studio.saveConfig('ps4', values).catch((e) => notify(String(e), 'bad'))
+
+  const checkConsole = async () => {
+    setChecking(true)
+    await studio.checkConsole(method, ip).then(() => notify('The console is ready to install', 'good'), (e) => notify(String(e), 'bad'))
+    setChecking(false)
+  }
+
+  const install = async () => {
+    setBusy(true)
+    setInstalling(true)
+    setInstalls(new Map())
+    try {
+      const results = await studio.install(method, ip, queue.map((p) => p.path))
+      setInstalls(new Map(results.map((r) => [r.path, r])))
+      const failed = results.filter((r) => r.state === 'failed').length
+      notify(failed ? `${failed} of ${results.length} package(s) failed; see the Status column` : `${results.length} package(s) sent to the console`, failed ? 'bad' : 'good')
+      // Failed and unsent packages stay ticked for another try.
+      pick(results.filter((r) => r.state !== 'failed').map((r) => r.path), false)
+    } catch (error) {
+      notify(String(error), 'bad')
+    } finally {
+      setInstalling(false)
+      setBusy(false)
+    }
+  }
+
   const exportCsv = async () => {
     const destination = await save({ title: 'Export the rename list', defaultPath: 'rename_list.csv', filters: [{ name: 'CSV', extensions: ['csv'] }] })
     if (!destination) return
@@ -178,7 +242,8 @@ export default function PkgManager() {
           Add files…
         </Button>
         <span className="flex-1" />
-        <Button aria-pressed={renaming} disabled={!packages.length || busy} onClick={() => setRenaming(!renaming)}>{renaming ? 'Done renaming' : 'Rename files…'}</Button>
+        <Button aria-pressed={renaming} disabled={!packages.length || busy} onClick={() => setMode(renaming ? 'browse' : 'rename')}>{renaming ? 'Done renaming' : 'Rename files…'}</Button>
+        <Button aria-pressed={mode === 'install'} disabled={!packages.length || busy} onClick={() => setMode(mode === 'install' ? 'browse' : 'install')}>{mode === 'install' ? 'Done installing' : 'Install…'}</Button>
         {scanning
           ? <Button variant="danger" onClick={stop}>Stop · {found} found</Button>
           : <Button variant="primary" disabled={!folders.length || busy} onClick={() => scan(folders)}>{packages.length ? 'Rescan' : 'Scan'}</Button>}
@@ -229,8 +294,38 @@ export default function PkgManager() {
         </Panel>
       )}
 
+      {mode === 'install' && (
+        <Panel>
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-end gap-2">
+              <div className="min-w-40 flex-1">
+                <TextField label="Console IP address" placeholder="192.168.1.20" value={ip} disabled={installing} onChange={(e) => setIp(e.currentTarget.value)} onBlur={() => saveConsole({ ps4_ip: ip.trim() })} />
+              </div>
+              <select
+                aria-label="Installer on the console"
+                value={method}
+                disabled={installing}
+                onChange={(e) => {
+                  const next = e.currentTarget.value as InstallMethod
+                  setMethod(next)
+                  saveConsole({ install_method: next })
+                }}
+              >
+                {Object.entries(METHODS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+              <Button disabled={checking || installing || !ip.trim()} onClick={checkConsole}>{checking ? 'Checking…' : 'Check connection'}</Button>
+              {installing
+                ? <Button variant="danger" onClick={() => studio.stopInstall()}>Stop</Button>
+                : <Button variant="primary" disabled={busy || scanning || !queue.length || !ip.trim()} onClick={install}>{queue.length ? `Install ${queue.length} (${bytes(queue.reduce((sum, p) => sum + p.size, 0))})` : 'Install'}</Button>}
+            </div>
+            <p className="text-muted">Tick the packages to install. The console downloads them from this computer, so keep the app open until it finishes.</p>
+            {method === 'ps4_rpi' && queue.some((p) => p.console === 'PS5') && <Notice>PS5 packages do not install on a PS4. Choose a PS5 installer for them.</Notice>}
+          </div>
+        </Panel>
+      )}
+
       {/* The list and the details scroll separately, so the details stay in view. */}
-      <div className={`grid min-h-0 flex-1 gap-4 xl:grid-cols-[minmax(0,1fr)_20rem] ${renaming ? '' : 'grid-cols-[minmax(0,1fr)_16rem]'}`}>
+      <div className={`grid min-h-0 flex-1 gap-4 xl:grid-cols-[minmax(0,1fr)_20rem] ${mode === 'browse' ? 'grid-cols-[minmax(0,1fr)_16rem]' : ''}`}>
         <div className="overflow-auto rounded-[14px] border border-line px-2 pb-2">
           {rows.length ? (
             <table>
@@ -241,6 +336,13 @@ export default function PkgManager() {
                       <input type="checkbox" aria-label="Rename all shown" disabled={!possible.length} checked={possible.length > 0 && chosen.length === possible.length} onChange={(e) => toggle(possible.map((p) => p.path), e.currentTarget.checked)} />
                     </th>
                     <th>Console</th><th>Current name</th><th>New name</th><th>Result</th>
+                  </tr>
+                ) : mode === 'install' ? (
+                  <tr>
+                    <th>
+                      <input type="checkbox" aria-label="Install all shown" disabled={busy} checked={rows.every((p) => picked.has(p.path))} onChange={(e) => pick(rows.map((p) => p.path), e.currentTarget.checked)} />
+                    </th>
+                    <th>Title</th><th>Console</th><th>Type</th><th>Version</th><th>Size</th><th>Status</th>
                   </tr>
                 ) : (
                   <tr>
@@ -257,6 +359,7 @@ export default function PkgManager() {
               <tbody>
                 {rows.map((p) => {
                   const next = plan.get(p.path)
+                  const status = installs.get(p.path)
                   return (
                     <tr key={p.path} onClick={() => setSelected(p.path)} data-selected={selected?.path === p.path || undefined}>
                       {renaming ? (
@@ -275,6 +378,32 @@ export default function PkgManager() {
                           <td className="break-all" title={p.path}>{lastPart(p.path)}</td>
                           <td className="break-all">{next?.new_name ?? '…'}</td>
                           <td>{next && (next.status === 'conflict' ? <Badge value="blocked" label="Name taken" /> : next.status === 'unchanged' ? <Badge value="unchanged" label="No change" /> : <Badge value="completed" label="Rename" />)}</td>
+                        </>
+                      ) : mode === 'install' ? (
+                        <>
+                          <td>
+                            <input
+                              type="checkbox"
+                              aria-label={`Install ${p.title || lastPart(p.path)}`}
+                              disabled={busy}
+                              checked={picked.has(p.path)}
+                              onClick={(e) => e.stopPropagation()}
+                              onChange={(e) => pick([p.path], e.currentTarget.checked)}
+                            />
+                          </td>
+                          <td className="font-medium">{p.title || '(no title)'}</td>
+                          <td><Badge value={p.console} /></td>
+                          <td>{kindOf(p)}</td>
+                          <td>{p.ver}</td>
+                          <td className="whitespace-nowrap">{bytes(p.size)}</td>
+                          <td className="min-w-40">
+                            {status ? (
+                              <>
+                                <Badge value={INSTALL_BADGES[status.state][0]} label={INSTALL_BADGES[status.state][1]} /> {status.message}
+                                {status.state === 'working' && <Bar done={status.percent} total={100} />}
+                              </>
+                            ) : installing && picked.has(p.path) && 'Waiting'}
+                          </td>
                         </>
                       ) : (
                         <>
@@ -298,8 +427,25 @@ export default function PkgManager() {
           )}
         </div>
 
-        <aside key={selected?.path} className={`overflow-auto ${renaming ? 'hidden xl:block' : ''}`}>
-          <Panel title="Details" actions={selected && <Button size="small" onClick={() => reveal(selected.path)}>Show file</Button>}>
+        <aside key={selected?.path} className={`overflow-auto ${mode === 'browse' ? '' : 'hidden xl:block'}`}>
+          <Panel title="Details" actions={selected && (
+            <>
+              <Button size="small" onClick={() => reveal(selected.path)}>Show file</Button>
+              {mode === 'browse' && (
+                <Button
+                  size="small"
+                  variant="primary"
+                  disabled={busy}
+                  onClick={() => {
+                    setPicked(new Set([selected.path]))
+                    setMode('install')
+                  }}
+                >
+                  Install…
+                </Button>
+              )}
+            </>
+          )}>
             {selected ? (
               <div className="space-y-4">
                 {cover ? <img src={cover} alt="" className="mx-auto max-h-56 rounded-xl" /> : <Empty>No cover art</Empty>}

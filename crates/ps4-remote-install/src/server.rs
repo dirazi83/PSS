@@ -3,11 +3,12 @@
 //! download bar as the PS5 streams a `.pkg` from us.
 //!
 //! Ported from `playstation_studio/ps4_manager/remote_install.py`
-//! (`FolderHttpServer` / `ExploitHost`). The PKG-alias route
-//! `/p/<hex>.pkg` is kept intact so URLs flatz' installer unescapes before
-//! handing to `sceHttp` always parse (no spaces / `()` / `{}` / `™`).
+//! (`FolderHttpServer` / `ExploitHost`). Packages are shared one by one as
+//! `/p/<hex>.pkg`: flatz' installer unescapes a URL before handing it to
+//! `sceHttp`, so spaces / `()` / `{}` / `™` in it would never parse.
 
 use std::collections::HashMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::ops::Bound;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -44,7 +45,9 @@ pub enum ServerEvent {
 
 #[derive(Clone)]
 struct AppState {
-    root: Arc<PathBuf>,
+    root: Option<Arc<PathBuf>>,
+    /// Packages the console may fetch, by URL path.
+    shared: Arc<std::sync::Mutex<HashMap<String, PathBuf>>>,
     served: Arc<Mutex<HashMap<String, u64>>>,
     last_emit: Arc<Mutex<HashMap<String, u64>>>,
     done: Arc<Mutex<std::collections::HashSet<String>>>,
@@ -55,23 +58,26 @@ struct AppState {
 /// [`FolderHttpServer::shutdown`] to stop.
 pub struct FolderHttpServer {
     pub events: broadcast::Receiver<ServerEvent>,
+    pub port: u16,
+    state: AppState,
     stop_tx: Option<tokio::sync::oneshot::Sender<()>>,
     handle: Option<tokio::task::JoinHandle<Result<()>>>,
 }
 
 impl FolderHttpServer {
-    /// Start serving `directory` on `port`. Resolves once the TCP listener
+    /// Start serving `directory`, if any, on `port`. Resolves once the TCP listener
     /// is bound; errors inside the accept loop are reported via a future
     /// dropped-receiver.
-    pub async fn start(directory: PathBuf, port: u16) -> Result<Self> {
-        if !directory.is_dir() {
-            anyhow::bail!("Folder does not exist: {}", directory.display());
+    pub async fn start(directory: Option<PathBuf>, port: u16) -> Result<Self> {
+        if let Some(folder) = directory.as_ref().filter(|folder| !folder.is_dir()) {
+            anyhow::bail!("Folder does not exist: {}", folder.display());
         }
         let listener = TcpListener::bind(("0.0.0.0", port)).await?;
         let actual = listener.local_addr()?.port();
         let (events_tx, events_rx) = broadcast::channel::<ServerEvent>(256);
         let state = AppState {
-            root: Arc::new(directory),
+            root: directory.map(Arc::new),
+            shared: Default::default(),
             served: Default::default(),
             last_emit: Default::default(),
             done: Default::default(),
@@ -81,7 +87,7 @@ impl FolderHttpServer {
             // Keep the alias in the path even though axum won't take `.pkg`
             // in the same segment as `{token}`: the fallback picks it up.
             .fallback(get(serve_fallback))
-            .with_state(state);
+            .with_state(state.clone());
         let _ = events_tx.send(ServerEvent::Listening { port: actual });
 
         let (stop_tx, stop_rx) = tokio::sync::oneshot::channel();
@@ -94,7 +100,25 @@ impl FolderHttpServer {
             Ok(())
         });
 
-        Ok(Self { events: events_rx, stop_tx: Some(stop_tx), handle: Some(handle) })
+        Ok(Self { events: events_rx, port: actual, state, stop_tx: Some(stop_tx), handle: Some(handle) })
+    }
+
+    /// Lets the console fetch this one file and returns its URL path, which is the
+    /// same every time so a console can resume. Blocks; do not call from async code.
+    pub fn share(&self, path: &Path) -> String {
+        let mut hasher = DefaultHasher::new();
+        path.hash(&mut hasher);
+        let url = format!("/p/{:016x}.pkg", hasher.finish());
+        self.state.served.blocking_lock().remove(&url);
+        self.state.last_emit.blocking_lock().remove(&url);
+        self.state.done.blocking_lock().remove(&url);
+        self.state.shared.lock().unwrap().insert(url.clone(), path.to_owned());
+        url
+    }
+
+    /// Bytes sent so far for a URL path from [`Self::share`]. Blocks like it.
+    pub fn sent(&self, url: &str) -> u64 {
+        self.state.served.blocking_lock().get(url).copied().unwrap_or(0)
     }
 
     /// Ask the server to stop; awaits the task. Idempotent.
@@ -108,41 +132,14 @@ impl FolderHttpServer {
     }
 }
 
-/// `/p/<hex>.pkg` → hex-decode to the relative path, join under the served
-/// root, reject any resolved path that escapes the root.
-async fn serve_pkg_alias(state: &AppState, rel: String, headers: &HeaderMap, uri: &Uri) -> Response {
-    let base = match tokio::fs::canonicalize(&*state.root).await {
-        Ok(b) => b,
-        Err(_) => return not_found(state, uri),
-    };
-    let mut candidate = base.clone();
-    for part in rel.split('/') {
-        if part == ".." || part.is_empty() {
-            return not_found(state, uri);
-        }
-        candidate.push(part);
-    }
-    let real = match tokio::fs::canonicalize(&candidate).await {
-        Ok(r) => r,
-        Err(_) => return not_found(state, uri),
-    };
-    if !real.starts_with(&base) {
-        return not_found(state, uri);
-    }
-    serve_file(state, &real, &format!("/{rel}"), headers, uri).await
-}
-
 async fn serve_fallback(State(state): State<AppState>, uri: Uri, headers: HeaderMap) -> Response {
     let raw = urlencoding::decode(uri.path()).map(|s| s.into_owned()).unwrap_or_default();
-    // `/p/<hex>.pkg` alias — keep intact so flatz's URL-unescape-before-sceHttp
-    // leaves us with a URL the console can parse (no spaces / `()` / `™`).
-    if let Some(stripped) = raw.strip_prefix("/p/").and_then(|s| s.strip_suffix(".pkg")) {
-        if let Some(rel) = decode_hex_rel(stripped) {
-            return serve_pkg_alias(&state, rel, &headers, &uri).await;
-        }
-        return not_found(&state, &uri);
+    let shared = state.shared.lock().unwrap().get(&raw).cloned();
+    if let Some(path) = shared {
+        return serve_file(&state, &path, &raw, &headers, &uri).await;
     }
-    let base = match tokio::fs::canonicalize(&*state.root).await {
+    let Some(root) = &state.root else { return not_found(&state, &uri) };
+    let base = match tokio::fs::canonicalize(&**root).await {
         Ok(b) => b,
         Err(_) => return not_found(&state, &uri),
     };
@@ -325,18 +322,6 @@ fn parse_range(headers: &HeaderMap, total: u64) -> Result<(u64, u64, bool), Pars
     Ok((start, end, true))
 }
 
-fn decode_hex_rel(token: &str) -> Option<String> {
-    if !token.len().is_multiple_of(2) {
-        return None;
-    }
-    let mut bytes = Vec::with_capacity(token.len() / 2);
-    for i in (0..token.len()).step_by(2) {
-        let b = u8::from_str_radix(token.get(i..i + 2)?, 16).ok()?;
-        bytes.push(b);
-    }
-    String::from_utf8(bytes).ok()
-}
-
 fn guess_mime(path: &Path) -> &'static str {
     match path.extension().and_then(|e| e.to_str()).unwrap_or("") {
         "pkg" => "application/octet-stream",
@@ -354,15 +339,6 @@ fn guess_mime(path: &Path) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn decode_hex_simple() {
-        assert_eq!(decode_hex_rel("61"), Some("a".to_string()));
-        // Odd-length tokens are rejected.
-        assert_eq!(decode_hex_rel("abc"), None);
-        // Non-hex characters are rejected.
-        assert_eq!(decode_hex_rel("zz"), None);
-    }
 
     #[test]
     fn parse_range_simple() {
@@ -400,44 +376,5 @@ mod tests {
         let h = HeaderMap::new();
         let (s, e, p) = parse_range(&h, 1000).unwrap();
         assert_eq!((s, e, p), (0, 999, false));
-    }
-
-    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn end_to_end_pkg_alias_with_range() {
-        let tmp = tempfile::tempdir().unwrap();
-        let file_path = tmp.path().join("My Game (™).pkg");
-        tokio::fs::write(&file_path, &vec![42u8; 2048]).await.unwrap();
-
-        let mut server = FolderHttpServer::start(tmp.path().to_path_buf(), 0).await.unwrap();
-        let port = loop {
-            match server.events.recv().await.unwrap() {
-                ServerEvent::Listening { port } => break port,
-                _ => continue,
-            }
-        };
-
-        let url = super::super::client::pkg_alias_url("127.0.0.1", port, "My Game (™).pkg");
-        let url2 = url.clone();
-        let resp = tokio::task::spawn_blocking(move || {
-            ureq::get(&url2).call().expect("full GET succeeds").body_mut().read_to_vec().unwrap()
-        })
-        .await
-        .unwrap();
-        assert_eq!(resp.len(), 2048);
-        assert!(resp.iter().all(|b| *b == 42));
-
-        let url2 = url.clone();
-        let (status, body) = tokio::task::spawn_blocking(move || {
-            let mut r = ureq::get(&url2).header("Range", "bytes=10-19").call().expect("range GET succeeds");
-            let status = r.status();
-            let body = r.body_mut().read_to_vec().unwrap();
-            (status, body)
-        })
-        .await
-        .unwrap();
-        assert_eq!(status, 206);
-        assert_eq!(body.len(), 10);
-
-        server.shutdown().await;
     }
 }

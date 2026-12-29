@@ -1,7 +1,7 @@
 > **`rust` branch: rewrite in progress.** PlayStation Studio is being rebuilt in Rust (Tauri + React with OpenGlass UI), with PS5PKG merged in.
-> Working here: PKG Manager (PS4 and PS5 packages: scan, details, cover art, bulk rename), and the PS5PKG pages under **PS5 Games**.
-> First versions, not tested against a console: Exploit Host, FTP Client (single files) and PS5 Compressor (needs `pip install ./MkPFS`).
-> Not rebuilt yet: remote install (no page for it yet), Payloads and the updater. Use the Python app on `main` for those.
+> Working here: PKG Manager (PS4 and PS5 packages: scan, details, cover art, bulk rename, install on a console), and the PS5PKG pages under **PS5 Games**.
+> First versions, not tested against a console: remote install, Exploit Host, FTP Client (single files) and PS5 Compressor (needs `pip install ./MkPFS`).
+> Not rebuilt yet: Payloads and the updater. Use the Python app on `main` for those.
 > Run it with `npm ci && npx tauri dev`. Everything below describes the Python app.
 
 <div align="center">
